@@ -9,12 +9,16 @@ interface ExportFormat {
   toCandidate(record: Record<string, string>): Candidate | null
 }
 
+// Goodreads users often add custom exclusive shelves for DNF / on hold.
 const SHELF_TO_STATUS: Record<string, BookStatus> = {
   'to-read': 'tbr',
   'currently-reading': 'reading',
-  paused: 'reading',
+  paused: 'paused',
+  'on-hold': 'paused',
   read: 'read',
-  'did-not-finish': 'read',
+  'did-not-finish': 'dnf',
+  dnf: 'dnf',
+  abandoned: 'dnf',
 }
 
 const SERIES_SUFFIX = /\s*\([^()]*#\d+(?:\.\d+)?\)\s*$/u

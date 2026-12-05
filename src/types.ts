@@ -1,12 +1,14 @@
-export type BookStatus = 'tbr' | 'reading' | 'read'
+export type BookStatus = 'tbr' | 'reading' | 'paused' | 'read' | 'dnf'
 
 export const STATUS_LABELS: Record<BookStatus, string> = {
   tbr: 'To be read',
   reading: 'Reading',
+  paused: 'Paused',
   read: 'Read',
+  dnf: 'Did not finish',
 }
 
-export const STATUSES: BookStatus[] = ['tbr', 'reading', 'read']
+export const STATUSES: BookStatus[] = ['tbr', 'reading', 'paused', 'read', 'dnf']
 
 /** How a book entered the library. New importers add values here. */
 export type AddedVia = 'manual' | 'text-import' | 'url-import' | 'screenshot-import' | 'csv-import'

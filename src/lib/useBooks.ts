@@ -17,15 +17,15 @@ export function useBooks() {
     saveBooks(books)
   }, [books])
 
-  /** New books join the end of the queue, in the order given. */
+  /** New books jump to the front of the queue, keeping the order given. */
   const addBooks = useCallback((items: NewBook[]) => {
     const now = new Date().toISOString()
     setBooks((prev) => {
-      const nextRank = prev.reduce((max, b) => Math.max(max, b.rank), -1) + 1
+      const firstRank = prev.reduce((min, b) => Math.min(min, b.rank), 0) - items.length
       const created = items.map((item, i) => ({
         ...item,
         id: newId(),
-        rank: nextRank + i,
+        rank: firstRank + i,
         addedAt: now,
         updatedAt: now,
       }))

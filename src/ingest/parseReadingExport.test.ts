@@ -28,12 +28,16 @@ describe('parseReadingExport', () => {
   it('maps a StoryGraph export', () => {
     const csv = `Title,Authors,Contributors,ISBN/UID,Format,Read Status,Star Rating,Review,Content Warnings,Content Warning Description,Tags,Owned?
 Good Omens,"Terry Pratchett, Neil Gaiman",,9780060853983,paperback,currently-reading,,,,,,No
-Piranesi,Susanna Clarke,,sg-123abc,digital,to-read,,,,,,No`
+Piranesi,Susanna Clarke,,sg-123abc,digital,to-read,,,,,,No
+Ulysses,James Joyce,,,paperback,did-not-finish,,,,,,No
+Middlemarch,George Eliot,,,paperback,paused,,,,,,No`
     const { format, candidates } = parseReadingExport(csv)
     expect(format).toBe('StoryGraph')
     expect(candidates).toMatchObject([
       { title: 'Good Omens', author: 'Terry Pratchett & Neil Gaiman', status: 'reading', isbn: '9780060853983' },
       { title: 'Piranesi', author: 'Susanna Clarke', status: 'tbr', isbn: undefined },
+      { title: 'Ulysses', status: 'dnf' },
+      { title: 'Middlemarch', status: 'paused' },
     ])
   })
 

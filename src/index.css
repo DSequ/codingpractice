@@ -445,6 +445,14 @@ textarea {
   color: var(--read);
 }
 
+.status-select--paused {
+  color: var(--warn);
+}
+
+.status-select--dnf {
+  color: var(--muted);
+}
+
 /* Covers */
 
 .cover {
@@ -572,6 +580,10 @@ textarea {
   padding: 10px 12px;
   background: var(--reading-soft);
   border-radius: 12px;
+}
+
+.reading-now__item--paused {
+  background: var(--surface-2);
 }
 
 .reading-now__text,
@@ -1111,6 +1123,11 @@ input[type='checkbox'] {
 .badge--read {
   background: var(--ok-soft);
   color: var(--read);
+}
+
+.badge--paused {
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 /* Toast */

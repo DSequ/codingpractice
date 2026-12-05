@@ -53,15 +53,23 @@ export function UpNext({ queue, reading, onReorder, onStatusChange, onAdd }: UpN
           <h2 className="section-title">Reading now</h2>
           <ul className="reading-now">
             {reading.map((b) => (
-              <li key={b.id} className="reading-now__item">
+              <li key={b.id} className={`reading-now__item reading-now__item--${b.status}`}>
                 <Cover title={b.title} url={b.coverUrl} size="sm" />
                 <div className="reading-now__text">
                   <strong>{b.title}</strong>
-                  <span className="muted">{b.author}</span>
+                  <span className="muted">
+                    {b.status === 'paused' ? `Paused · ${b.author}` : b.author}
+                  </span>
                 </div>
-                <button className="btn btn--ghost btn--sm" onClick={() => onStatusChange(b.id, 'read')}>
-                  Finished
-                </button>
+                {b.status === 'paused' ? (
+                  <button className="btn btn--ghost btn--sm" onClick={() => onStatusChange(b.id, 'reading')}>
+                    Resume
+                  </button>
+                ) : (
+                  <button className="btn btn--ghost btn--sm" onClick={() => onStatusChange(b.id, 'read')}>
+                    Finished
+                  </button>
+                )}
               </li>
             ))}
           </ul>

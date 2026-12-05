@@ -41,14 +41,20 @@ export default function App() {
   }, [toast])
 
   const counts = useMemo(() => {
-    const result: Record<StatusFilter, number> = { all: books.length, tbr: 0, reading: 0, read: 0 }
+    const result: Record<StatusFilter, number> = { all: books.length, tbr: 0, reading: 0, paused: 0, read: 0, dnf: 0 }
     for (const b of books) result[b.status]++
     return result
   }, [books])
 
   const queue = useMemo(() => books.filter((b) => b.status === 'tbr').sort(byRank), [books])
   const queuePositions = useMemo(() => new Map(queue.map((b, i) => [b.id, i + 1])), [queue])
-  const reading = useMemo(() => books.filter((b) => b.status === 'reading').sort(byRank), [books])
+  const reading = useMemo(
+    () =>
+      books
+        .filter((b) => b.status === 'reading' || b.status === 'paused')
+        .sort((a, b) => Number(a.status === 'paused') - Number(b.status === 'paused') || byRank(a, b)),
+    [books],
+  )
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -85,6 +91,7 @@ export default function App() {
             <h1>TBR Shelf</h1>
             <p className="muted">
               {counts.tbr} to read · {counts.reading} reading · {counts.read} read
+              {counts.paused > 0 && ` · ${counts.paused} paused`}
             </p>
           </div>
         </div>
