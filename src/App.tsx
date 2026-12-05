@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { BookCard } from './components/BookCard'
 import { BookFormDialog } from './components/BookFormDialog'
 import { ImportDialog } from './components/ImportDialog'
+import { UpNext } from './components/UpNext'
 import { bookKey } from './lib/normalize'
-import { useBooks } from './lib/useBooks'
+import { byRank, useBooks } from './lib/useBooks'
 import { STATUSES, STATUS_LABELS, type Book, type BookStatus } from './types'
 
+type View = 'shelf' | 'next'
 type StatusFilter = BookStatus | 'all'
-type SortKey = 'recent' | 'title' | 'author'
+type SortKey = 'queue' | 'recent' | 'title' | 'author'
 
 type Dialog = { kind: 'none' } | { kind: 'add' } | { kind: 'edit'; book: Book } | { kind: 'import' }
 
@@ -17,13 +19,15 @@ interface Toast {
 }
 
 const SORTERS: Record<SortKey, (a: Book, b: Book) => number> = {
+  queue: byRank,
   recent: (a, b) => b.addedAt.localeCompare(a.addedAt),
   title: (a, b) => a.title.localeCompare(b.title),
   author: (a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title),
 }
 
 export default function App() {
-  const { books, addBooks, updateBook, removeBook, restoreBook } = useBooks()
+  const { books, addBooks, updateBook, removeBook, restoreBook, reorder } = useBooks()
+  const [view, setView] = useState<View>('shelf')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('recent')
@@ -41,6 +45,10 @@ export default function App() {
     for (const b of books) result[b.status]++
     return result
   }, [books])
+
+  const queue = useMemo(() => books.filter((b) => b.status === 'tbr').sort(byRank), [books])
+  const queuePositions = useMemo(() => new Map(queue.map((b, i) => [b.id, i + 1])), [queue])
+  const reading = useMemo(() => books.filter((b) => b.status === 'reading').sort(byRank), [books])
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -82,7 +90,7 @@ export default function App() {
         </div>
         <div className="app-header__actions">
           <button className="btn btn--ghost" onClick={() => setDialog({ kind: 'import' })}>
-            Import list
+            Import
           </button>
           <button className="btn btn--primary" onClick={() => setDialog({ kind: 'add' })}>
             + Add book
@@ -90,69 +98,103 @@ export default function App() {
         </div>
       </header>
 
-      <div className="toolbar">
-        <div className="segmented" role="tablist" aria-label="Filter by status">
-          {(['all', ...STATUSES] as StatusFilter[]).map((s) => (
-            <button
-              key={s}
-              role="tab"
-              aria-selected={filter === s}
-              className={`segmented__item ${filter === s ? 'segmented__item--active' : ''}`}
-              onClick={() => setFilter(s)}
-            >
-              {s === 'all' ? 'All' : STATUS_LABELS[s]}
-              <span className="segmented__count">{counts[s]}</span>
-            </button>
-          ))}
-        </div>
-        <div className="toolbar__right">
-          <input
-            className="search"
-            type="search"
-            placeholder="Search title, author, source…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search books"
-          />
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort by">
-            <option value="recent">Recently added</option>
-            <option value="title">Title A–Z</option>
-            <option value="author">Author A–Z</option>
-          </select>
-        </div>
-      </div>
+      <nav className="view-tabs" role="tablist" aria-label="View">
+        <button
+          role="tab"
+          aria-selected={view === 'shelf'}
+          className={`view-tab ${view === 'shelf' ? 'view-tab--active' : ''}`}
+          onClick={() => setView('shelf')}
+        >
+          Shelf
+        </button>
+        <button
+          role="tab"
+          aria-selected={view === 'next'}
+          className={`view-tab ${view === 'next' ? 'view-tab--active' : ''}`}
+          onClick={() => setView('next')}
+        >
+          Up next
+          {queue.length > 0 && <span className="segmented__count">{queue.length}</span>}
+        </button>
+      </nav>
 
-      {books.length === 0 ? (
-        <section className="empty">
-          <h2>Your shelf is empty</h2>
-          <p className="muted">
-            Add a book you heard about, or paste a bookstagram caption and we’ll pull out the titles.
-          </p>
-          <div className="empty__actions">
-            <button className="btn btn--primary" onClick={() => setDialog({ kind: 'import' })}>
-              Import from a post
-            </button>
-            <button className="btn btn--ghost" onClick={() => setDialog({ kind: 'add' })}>
-              Add manually
-            </button>
-          </div>
-        </section>
-      ) : visible.length === 0 ? (
-        <section className="empty empty--compact">
-          <p className="muted">No books match these filters.</p>
-        </section>
+      {view === 'next' ? (
+        <UpNext
+          queue={queue}
+          reading={reading}
+          onReorder={reorder}
+          onStatusChange={(id, status) => updateBook(id, { status })}
+          onAdd={() => setDialog({ kind: 'add' })}
+        />
       ) : (
-        <section className="grid">
-          {visible.map((book) => (
-            <BookCard
-              key={book.id}
-              book={book}
-              onStatusChange={(status) => updateBook(book.id, { status })}
-              onEdit={() => setDialog({ kind: 'edit', book })}
-              onDelete={() => deleteBook(book)}
-            />
-          ))}
-        </section>
+        <>
+          <div className="toolbar">
+            <div className="segmented" role="tablist" aria-label="Filter by status">
+              {(['all', ...STATUSES] as StatusFilter[]).map((s) => (
+                <button
+                  key={s}
+                  role="tab"
+                  aria-selected={filter === s}
+                  className={`segmented__item ${filter === s ? 'segmented__item--active' : ''}`}
+                  onClick={() => setFilter(s)}
+                >
+                  {s === 'all' ? 'All' : STATUS_LABELS[s]}
+                  <span className="segmented__count">{counts[s]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="toolbar__right">
+              <input
+                className="search"
+                type="search"
+                placeholder="Search title, author, source…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Search books"
+              />
+              <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort by">
+                <option value="recent">Recently added</option>
+                <option value="queue">Queue order</option>
+                <option value="title">Title A–Z</option>
+                <option value="author">Author A–Z</option>
+              </select>
+            </div>
+          </div>
+
+          {books.length === 0 ? (
+            <section className="empty">
+              <h2>Your shelf is empty</h2>
+              <p className="muted">
+                Add a book you heard about, or import screenshots of a bookstagram post and we’ll pull out the titles.
+              </p>
+              <div className="empty__actions">
+                <button className="btn btn--primary" onClick={() => setDialog({ kind: 'import' })}>
+                  Import books
+                </button>
+                <button className="btn btn--ghost" onClick={() => setDialog({ kind: 'add' })}>
+                  Add manually
+                </button>
+              </div>
+            </section>
+          ) : visible.length === 0 ? (
+            <section className="empty empty--compact">
+              <p className="muted">No books match these filters.</p>
+            </section>
+          ) : (
+            <section className="grid">
+              {visible.map((book) => (
+                <BookCard
+                  key={book.id}
+                  book={book}
+                  queuePosition={queuePositions.get(book.id)}
+                  onStatusChange={(status) => updateBook(book.id, { status })}
+                  onEdit={() => setDialog({ kind: 'edit', book })}
+                  onDelete={() => deleteBook(book)}
+                />
+              ))}
+            </section>
+          )}
+        </>
       )}
 
       {dialog.kind === 'add' && (

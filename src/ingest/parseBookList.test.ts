@@ -52,6 +52,33 @@ Tag a friend who needs these! 👇
     expect(pairs('1984 by George Orwell')).toEqual([['1984', 'George Orwell']])
   })
 
+  it('skips Instagram/TikTok UI text picked up by OCR', () => {
+    const ocr = `booksandlattes
+Follow
+Liked by Sarah and 1,204 others
+® Babel by R.F. Kuang
+View all 87 comments
+2d`
+    expect(pairs(ocr)).toEqual([['Babel', 'R.F. Kuang']])
+  })
+
+  it('rejoins list items that wrapped onto a second line in a screenshot', () => {
+    const ocr = `2. The Housemaid by Freida
+McFadden
+3. The Seven Husbands of
+Evelyn Hugo by Taylor Jenkins Reid
+4. Circe by Madeline Miller
+Piranesi
+The Song of Achilles by
+Madeline Miller`
+    expect(pairs(ocr)).toEqual([
+      ['The Housemaid', 'Freida McFadden'],
+      ['The Seven Husbands of Evelyn Hugo', 'Taylor Jenkins Reid'],
+      ['Circe', 'Madeline Miller'],
+      ['The Song of Achilles', 'Madeline Miller'],
+    ])
+  })
+
   it('de-duplicates repeated books', () => {
     expect(pairs('Circe by Madeline Miller\ncirce - Madeline Miller')).toHaveLength(1)
   })

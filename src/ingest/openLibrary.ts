@@ -21,6 +21,11 @@ export function coverUrlFromId(coverId: number, size: 'S' | 'M' | 'L' = 'M'): st
   return `https://covers.openlibrary.org/b/id/${coverId}-${size}.jpg`
 }
 
+/** `default=false` makes missing covers 404 so the UI falls back to a placeholder. */
+export function coverUrlFromIsbn(isbn: string, size: 'S' | 'M' | 'L' = 'M'): string {
+  return `https://covers.openlibrary.org/b/isbn/${isbn}-${size}.jpg?default=false`
+}
+
 function toMatch(doc: SearchDoc): BookMatch {
   return {
     title: doc.title,

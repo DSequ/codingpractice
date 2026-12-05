@@ -3,12 +3,14 @@ import { Cover } from './Cover'
 
 interface BookCardProps {
   book: Book
+  /** 1-based position in the "Up next" queue, for TBR books. */
+  queuePosition?: number
   onStatusChange: (status: BookStatus) => void
   onEdit: () => void
   onDelete: () => void
 }
 
-export function BookCard({ book, onStatusChange, onEdit, onDelete }: BookCardProps) {
+export function BookCard({ book, queuePosition, onStatusChange, onEdit, onDelete }: BookCardProps) {
   return (
     <article className="book-card">
       <Cover title={book.title} author={book.author} url={book.coverUrl} />
@@ -17,17 +19,20 @@ export function BookCard({ book, onStatusChange, onEdit, onDelete }: BookCardPro
           {book.title}
         </h3>
         <p className="book-card__author">{book.author || <span className="muted">Unknown author</span>}</p>
-        {book.source && (
-          <p className="chip" title={book.source}>
-            {book.sourceUrl ? (
-              <a href={book.sourceUrl} target="_blank" rel="noreferrer">
-                {book.source}
-              </a>
-            ) : (
-              book.source
-            )}
-          </p>
-        )}
+        <div className="chips">
+          {queuePosition !== undefined && <span className="chip chip--queue">#{queuePosition} in queue</span>}
+          {book.source && (
+            <span className="chip" title={book.source}>
+              {book.sourceUrl ? (
+                <a href={book.sourceUrl} target="_blank" rel="noreferrer">
+                  {book.source}
+                </a>
+              ) : (
+                book.source
+              )}
+            </span>
+          )}
+        </div>
         {book.notes && <p className="book-card__notes">{book.notes}</p>}
         <div className="book-card__actions">
           <select

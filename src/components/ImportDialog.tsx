@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { importers, runImport } from '../ingest/importers'
 import { findBook, mapWithConcurrency } from '../ingest/openLibrary'
-import type { Candidate, ImportKind } from '../ingest/types'
+import type { Candidate, ImportInput, ImportKind, ImportProgress } from '../ingest/types'
 import { bookKey, normalizeForMatch } from '../lib/normalize'
-import { STATUSES, STATUS_LABELS, type BookStatus, type NewBook } from '../types'
-import { Cover } from './Cover'
+import { STATUSES, STATUS_LABELS, type AddedVia, type BookStatus, type NewBook } from '../types'
+import { ImportReview } from './ImportReview'
 import { Modal } from './Modal'
 
 const SAMPLE_CAPTION = `My cozy fall TBR 🍂📚 which one should I start with?
@@ -19,6 +19,18 @@ const SAMPLE_CAPTION = `My cozy fall TBR 🍂📚 which one should I start with?
 Tag a friend who needs these! 👇
 #booktok #tbr #bookstagram`
 
+/** Above this, skip automatic Open Library lookups to stay polite to the free API. */
+const AUTO_ENRICH_LIMIT = 30
+
+const ADDED_VIA: Record<ImportKind, AddedVia> = {
+  image: 'screenshot-import',
+  text: 'text-import',
+  csv: 'csv-import',
+  url: 'url-import',
+}
+
+type Phase = { kind: 'input' } | { kind: 'working'; progress: ImportProgress } | { kind: 'review' }
+
 interface ImportDialogProps {
   existingKeys: Set<string>
   onImport: (books: NewBook[]) => void
@@ -26,22 +38,28 @@ interface ImportDialogProps {
 }
 
 export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogProps) {
-  const [kind, setKind] = useState<ImportKind>('text')
+  const [kind, setKind] = useState<ImportKind>('image')
   const [text, setText] = useState('')
+  const [images, setImages] = useState<File[]>([])
+  const [csvFile, setCsvFile] = useState<File | null>(null)
   const [source, setSource] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
-  const [candidates, setCandidates] = useState<Candidate[] | null>(null)
+  const [phase, setPhase] = useState<Phase>({ kind: 'input' })
+  const [candidates, setCandidates] = useState<Candidate[]>([])
+  const [recognizedText, setRecognizedText] = useState<string | undefined>()
+  const [format, setFormat] = useState<string | undefined>()
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [status, setStatus] = useState<BookStatus>('tbr')
+  const [status, setStatus] = useState<BookStatus | 'keep'>('tbr')
   const [error, setError] = useState<string | null>(null)
   const [enriching, setEnriching] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
 
+  const thumbnails = useMemo(() => images.map((f) => URL.createObjectURL(f)), [images])
+  useEffect(() => () => thumbnails.forEach((url) => URL.revokeObjectURL(url)), [thumbnails])
+
   const patch = (id: string, change: Partial<Candidate> | ((current: Candidate) => Partial<Candidate>)) =>
-    setCandidates(
-      (prev) =>
-        prev?.map((c) => (c.id === id ? { ...c, ...(typeof change === 'function' ? change(c) : change) } : c)) ??
-        prev,
+    setCandidates((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, ...(typeof change === 'function' ? change(c) : change) } : c)),
     )
 
   const isDuplicate = (c: Candidate) => existingKeys.has(bookKey(c.title, c.author))
@@ -62,8 +80,8 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
           // Adopt Open Library's casing/punctuation only when it's clearly the same title.
           title: normalizeForMatch(match.title) === normalizeForMatch(current.title) ? match.title : current.title,
           author: current.author || match.author,
-          coverUrl: match.coverUrl,
-          year: match.year,
+          coverUrl: current.coverUrl ?? match.coverUrl,
+          year: current.year ?? match.year,
           openLibraryKey: match.openLibraryKey,
           confidence: current.author ? current.confidence : 'medium',
         }))
@@ -74,18 +92,45 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
     if (!controller.signal.aborted) setEnriching(false)
   }
 
-  const findBooks = async () => {
+  const input = (): ImportInput | null => {
+    if (kind === 'image') return images.length ? { kind, files: images } : null
+    if (kind === 'csv') return csvFile ? { kind, file: csvFile } : null
+    if (kind === 'text') return text.trim() ? { kind, text } : null
+    return null
+  }
+
+  const start = async () => {
+    const request = input()
+    if (!request) return
     setError(null)
+    setPhase({ kind: 'working', progress: { label: 'Reading…', progress: 0 } })
     try {
-      const found = await runImport({ kind: 'text', text })
-      if (found.length === 0) {
-        setError('No books found. Try one book per line, like “Title by Author”.')
+      const result = await runImport(request, {
+        onProgress: (progress) => setPhase({ kind: 'working', progress }),
+      })
+      if (result.candidates.length === 0) {
+        setRecognizedText(result.text)
+        setPhase({ kind: 'input' })
+        setError(
+          kind === 'image'
+            ? 'Couldn’t find any books in those screenshots. Check the recognized text below and fix it up.'
+            : 'No books found. Try one book per line, like “Title by Author”.',
+        )
+        if (kind === 'image' && result.text) {
+          setText(result.text)
+          setKind('text')
+        }
         return
       }
-      setCandidates(found)
-      setSelected(new Set(found.filter((c) => !isDuplicate(c)).map((c) => c.id)))
-      void enrich(found)
+      setCandidates(result.candidates)
+      setRecognizedText(result.text)
+      setFormat(result.format)
+      setStatus(result.candidates.some((c) => c.status) ? 'keep' : 'tbr')
+      setSelected(new Set(result.candidates.filter((c) => !isDuplicate(c)).map((c) => c.id)))
+      setPhase({ kind: 'review' })
+      if (kind !== 'csv' && result.candidates.length <= AUTO_ENRICH_LIMIT) void enrich(result.candidates)
     } catch (e) {
+      setPhase({ kind: 'input' })
       setError(e instanceof Error ? e.message : 'Something went wrong.')
     }
   }
@@ -93,7 +138,13 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
   const back = () => {
     abortRef.current?.abort()
     setEnriching(false)
-    setCandidates(null)
+    setPhase({ kind: 'input' })
+  }
+
+  const editRecognizedText = () => {
+    back()
+    setText(recognizedText ?? '')
+    setKind('text')
   }
 
   const close = () => {
@@ -101,18 +152,15 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
     onClose()
   }
 
-  const toggle = (id: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  const onPaste = (e: ClipboardEvent) => {
+    const pasted = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
+    if (pasted.length === 0) return
+    e.preventDefault()
+    setImages((prev) => [...prev, ...pasted])
+    setKind('image')
+  }
 
-  const chosen = useMemo(
-    () => candidates?.filter((c) => selected.has(c.id) && c.title.trim()) ?? [],
-    [candidates, selected],
-  )
+  const chosen = candidates.filter((c) => selected.has(c.id) && c.title.trim())
 
   const confirm = () => {
     onImport(
@@ -121,32 +169,42 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
         author: c.author.trim(),
         coverUrl: c.coverUrl,
         year: c.year,
+        isbn: c.isbn,
         openLibraryKey: c.openLibraryKey,
-        status,
-        source: source.trim() || undefined,
+        status: status === 'keep' ? (c.status ?? 'tbr') : status,
+        source: source.trim() || (format ? `${format} import` : undefined),
         sourceUrl: sourceUrl.trim() || undefined,
-        addedVia: 'text-import',
+        addedVia: ADDED_VIA[kind],
       })),
     )
   }
 
-  if (candidates) {
-    const allSelected = selected.size === candidates.length
+  if (phase.kind === 'review') {
     return (
       <Modal
         wide
         title={`Review ${candidates.length} book${candidates.length === 1 ? '' : 's'}`}
-        subtitle="Fix anything the parser got wrong, then add the ones you want."
+        subtitle={
+          format
+            ? `From your ${format} export. Pick the ones you want on your shelf.`
+            : 'Fix anything we misread, then add the ones you want.'
+        }
         onClose={close}
         footer={
           <>
             <button className="btn btn--ghost" onClick={back}>
               Back
             </button>
+            {recognizedText && kind === 'image' && (
+              <button className="btn btn--ghost" onClick={editRecognizedText}>
+                Edit text
+              </button>
+            )}
             <div className="spacer" />
             <label className="inline-field">
               Add as
-              <select value={status} onChange={(e) => setStatus(e.target.value as BookStatus)}>
+              <select value={status} onChange={(e) => setStatus(e.target.value as BookStatus | 'keep')}>
+                {candidates.some((c) => c.status) && <option value="keep">Shelf from file</option>}
                 {STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {STATUS_LABELS[s]}
@@ -155,139 +213,175 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
               </select>
             </label>
             <button className="btn btn--primary" onClick={confirm} disabled={chosen.length === 0}>
-              Add {chosen.length} book{chosen.length === 1 ? '' : 's'}
+              Add {chosen.length}
             </button>
           </>
         }
       >
-        <div className="review-toolbar">
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={allSelected}
-              onChange={() => setSelected(allSelected ? new Set() : new Set(candidates.map((c) => c.id)))}
-            />
-            Select all
-          </label>
-          <span className="muted">{enriching ? 'Looking up covers on Open Library…' : ''}</span>
-          <button className="btn btn--ghost btn--sm" onClick={() => enrich(candidates)} disabled={enriching}>
-            Refresh covers
-          </button>
-        </div>
-        <ul className="review-list">
-          {candidates.map((c) => (
-            <li key={c.id} className={`review-row ${selected.has(c.id) ? '' : 'review-row--off'}`}>
-              <input
-                type="checkbox"
-                checked={selected.has(c.id)}
-                onChange={() => toggle(c.id)}
-                aria-label={`Include ${c.title}`}
-              />
-              <Cover title={c.title} url={c.coverUrl} size="sm" />
-              <div className="review-row__fields">
-                <input
-                  className="review-row__title"
-                  value={c.title}
-                  onChange={(e) => patch(c.id, { title: e.target.value })}
-                  aria-label="Title"
-                />
-                <div className="review-row__author">
-                  <input
-                    value={c.author}
-                    placeholder="Author"
-                    onChange={(e) => patch(c.id, { author: e.target.value })}
-                    aria-label="Author"
-                  />
-                  <button
-                    className="icon-btn icon-btn--sm"
-                    title="Swap title and author"
-                    onClick={() => patch(c.id, { title: c.author, author: c.title })}
-                  >
-                    ⇅
-                  </button>
-                </div>
-                <p className="review-row__raw" title="Parsed from">
-                  {c.raw}
-                </p>
-              </div>
-              <div className="review-row__badges">
-                {isDuplicate(c) && <span className="badge badge--warn">Already on shelf</span>}
-                {!c.author && <span className="badge badge--warn">No author</span>}
-                {c.enrichment === 'pending' && <span className="badge">Looking up…</span>}
-                {c.enrichment === 'matched' && (
-                  <span className="badge badge--ok">Open Library{c.year ? ` · ${c.year}` : ''}</span>
-                )}
-                {c.enrichment === 'not-found' && <span className="badge">No match</span>}
-                {c.enrichment === 'error' && <span className="badge badge--warn">Lookup failed</span>}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <ImportReview
+          candidates={candidates}
+          selected={selected}
+          enriching={enriching}
+          isDuplicate={isDuplicate}
+          onToggle={(id) =>
+            setSelected((prev) => {
+              const next = new Set(prev)
+              if (next.has(id)) next.delete(id)
+              else next.add(id)
+              return next
+            })
+          }
+          onSelect={(ids) => setSelected(new Set(ids))}
+          onPatch={patch}
+          onEnrich={() => enrich(candidates.filter((c) => c.enrichment !== 'matched'))}
+        />
       </Modal>
     )
   }
 
+  const working = phase.kind === 'working'
+
   return (
     <Modal
       wide
-      title="Import a reading list"
-      subtitle="Grab book recs from a post and review them before they land on your shelf."
+      title="Import books"
+      subtitle="Grab recs from a post or your old reading app, and review them before they land on your shelf."
       onClose={close}
       footer={
         <>
           <button className="btn btn--ghost" onClick={close}>
             Cancel
           </button>
-          <button className="btn btn--primary" onClick={findBooks} disabled={!text.trim()}>
-            Find books
+          <button className="btn btn--primary" onClick={start} disabled={!input() || working}>
+            {working ? 'Working…' : 'Find books'}
           </button>
         </>
       }
     >
-      <div className="source-tabs" role="tablist">
-        {Object.values(importers).map((imp) => (
-          <button
-            key={imp.kind}
-            role="tab"
-            aria-selected={kind === imp.kind}
-            className={`source-tab ${kind === imp.kind ? 'source-tab--active' : ''}`}
-            disabled={!imp.available}
-            onClick={() => setKind(imp.kind)}
-            title={imp.description}
-          >
-            {imp.label}
-            {!imp.available && <span className="badge">Soon</span>}
-          </button>
-        ))}
+      <div className="import" onPaste={onPaste}>
+        <div className="source-tabs" role="tablist">
+          {Object.values(importers).map((imp) => (
+            <button
+              key={imp.kind}
+              role="tab"
+              aria-selected={kind === imp.kind}
+              className={`source-tab ${kind === imp.kind ? 'source-tab--active' : ''}`}
+              disabled={!imp.available || working}
+              onClick={() => {
+                setKind(imp.kind)
+                setError(null)
+              }}
+              title={imp.description}
+            >
+              {imp.label}
+              {!imp.available && <span className="badge">Soon</span>}
+            </button>
+          ))}
+        </div>
+
+        {kind === 'image' && (
+          <>
+            <label className="dropzone">
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(e) => {
+                  setImages((prev) => [...prev, ...(e.target.files ?? [])])
+                  e.target.value = ''
+                }}
+                aria-label="Choose screenshots"
+              />
+              <strong>Choose screenshots</strong>
+              <span className="muted">
+                Instagram or TikTok posts with book lists. You can pick several, or paste an image here.
+              </span>
+            </label>
+            {images.length > 0 && (
+              <ul className="thumbs">
+                {images.map((file, i) => (
+                  <li key={thumbnails[i]}>
+                    <img src={thumbnails[i]} alt={file.name} />
+                    <button
+                      className="thumbs__remove"
+                      aria-label={`Remove ${file.name}`}
+                      onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="hint">Text is read on your device; screenshots aren’t uploaded anywhere.</p>
+          </>
+        )}
+
+        {kind === 'text' && (
+          <div className="field">
+            <span className="field__label-row">
+              <label htmlFor="import-text">Caption or list</label>
+              <button type="button" className="link-btn" onClick={() => setText(SAMPLE_CAPTION)}>
+                Try a sample
+              </button>
+            </span>
+            <textarea
+              id="import-text"
+              className="import-textarea"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={9}
+              placeholder={'Paste an Instagram caption or any list, e.g.\n\n1. Circe by Madeline Miller\n2. Fourth Wing — Rebecca Yarros'}
+            />
+          </div>
+        )}
+
+        {kind === 'csv' && (
+          <>
+            <label className="dropzone">
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)}
+                aria-label="Choose CSV export"
+              />
+              <strong>{csvFile ? csvFile.name : 'Choose your export (.csv)'}</strong>
+              <span className="muted">Shelves come along: to-read, currently reading and read.</span>
+            </label>
+            <ul className="hint-list">
+              <li>
+                <strong>Goodreads:</strong> My Books → Import and export → Export library.
+              </li>
+              <li>
+                <strong>StoryGraph:</strong> Manage account → Export StoryGraph library.
+              </li>
+            </ul>
+          </>
+        )}
+
+        {kind !== 'csv' && (
+          <div className="field-row">
+            <label className="field">
+              <span>Where’s it from? (optional)</span>
+              <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="@booksandlattes on Instagram" />
+            </label>
+            <label className="field">
+              <span>Post link (optional)</span>
+              <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://instagram.com/p/…" />
+            </label>
+          </div>
+        )}
+
+        {working && (
+          <div className="progress" role="status">
+            <span>{phase.progress.label}</span>
+            <div className="progress__bar">
+              <div style={{ width: `${Math.round(phase.progress.progress * 100)}%` }} />
+            </div>
+          </div>
+        )}
+        {error && <p className="error">{error}</p>}
       </div>
-      <div className="field">
-        <span className="field__label-row">
-          <label htmlFor="import-text">Caption or list</label>
-          <button type="button" className="link-btn" onClick={() => setText(SAMPLE_CAPTION)}>
-            Try a sample caption
-          </button>
-        </span>
-        <textarea
-          id="import-text"
-          className="import-textarea"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={10}
-          placeholder={'Paste an Instagram caption or any list, e.g.\n\n1. Circe by Madeline Miller\n2. Fourth Wing — Rebecca Yarros'}
-          autoFocus
-        />
-      </div>
-      <div className="field-row">
-        <label className="field">
-          <span>Where’s it from? (optional)</span>
-          <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="@booksandlattes on Instagram" />
-        </label>
-        <label className="field">
-          <span>Post link (optional)</span>
-          <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://instagram.com/p/…" />
-        </label>
-      </div>
-      {error && <p className="error">{error}</p>}
     </Modal>
   )
 }

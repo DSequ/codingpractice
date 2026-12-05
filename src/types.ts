@@ -8,24 +8,27 @@ export const STATUS_LABELS: Record<BookStatus, string> = {
 
 export const STATUSES: BookStatus[] = ['tbr', 'reading', 'read']
 
-/** How a book entered the library. New importers (url, screenshot) add values here. */
-export type AddedVia = 'manual' | 'text-import' | 'url-import' | 'screenshot-import'
+/** How a book entered the library. New importers add values here. */
+export type AddedVia = 'manual' | 'text-import' | 'url-import' | 'screenshot-import' | 'csv-import'
 
 export interface Book {
   id: string
   title: string
   author: string
   status: BookStatus
+  /** Position in the "Up next" queue; lower reads sooner. Kept for every book so status changes don't lose it. */
+  rank: number
   coverUrl?: string
   /** Free-form origin, e.g. "@booksandlattes on Instagram". */
   source?: string
   sourceUrl?: string
   notes?: string
   year?: number
+  isbn?: string
   openLibraryKey?: string
   addedVia: AddedVia
   addedAt: string
   updatedAt: string
 }
 
-export type NewBook = Omit<Book, 'id' | 'addedAt' | 'updatedAt'>
+export type NewBook = Omit<Book, 'id' | 'rank' | 'addedAt' | 'updatedAt'>
