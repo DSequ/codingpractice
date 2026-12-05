@@ -1,0 +1,209 @@
+import { useEffect, useMemo, useState } from 'react'
+import { BookCard } from './components/BookCard'
+import { BookFormDialog } from './components/BookFormDialog'
+import { ImportDialog } from './components/ImportDialog'
+import { bookKey } from './lib/normalize'
+import { useBooks } from './lib/useBooks'
+import { STATUSES, STATUS_LABELS, type Book, type BookStatus } from './types'
+
+type StatusFilter = BookStatus | 'all'
+type SortKey = 'recent' | 'title' | 'author'
+
+type Dialog = { kind: 'none' } | { kind: 'add' } | { kind: 'edit'; book: Book } | { kind: 'import' }
+
+interface Toast {
+  message: string
+  action?: { label: string; run: () => void }
+}
+
+const SORTERS: Record<SortKey, (a: Book, b: Book) => number> = {
+  recent: (a, b) => b.addedAt.localeCompare(a.addedAt),
+  title: (a, b) => a.title.localeCompare(b.title),
+  author: (a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title),
+}
+
+export default function App() {
+  const { books, addBooks, updateBook, removeBook, restoreBook } = useBooks()
+  const [filter, setFilter] = useState<StatusFilter>('all')
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<SortKey>('recent')
+  const [dialog, setDialog] = useState<Dialog>({ kind: 'none' })
+  const [toast, setToast] = useState<Toast | null>(null)
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 5000)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  const counts = useMemo(() => {
+    const result: Record<StatusFilter, number> = { all: books.length, tbr: 0, reading: 0, read: 0 }
+    for (const b of books) result[b.status]++
+    return result
+  }, [books])
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return books
+      .filter((b) => filter === 'all' || b.status === filter)
+      .filter(
+        (b) =>
+          !q ||
+          [b.title, b.author, b.source, b.notes].some((field) => field?.toLowerCase().includes(q)),
+      )
+      .sort(SORTERS[sort])
+  }, [books, filter, query, sort])
+
+  const existingKeys = useMemo(() => new Set(books.map((b) => bookKey(b.title, b.author))), [books])
+
+  const closeDialog = () => setDialog({ kind: 'none' })
+
+  const deleteBook = (book: Book) => {
+    removeBook(book.id)
+    setToast({
+      message: `Removed “${book.title}”`,
+      action: { label: 'Undo', run: () => restoreBook(book) },
+    })
+  }
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <div className="brand">
+          <span className="brand__mark" aria-hidden>
+            📚
+          </span>
+          <div>
+            <h1>TBR Shelf</h1>
+            <p className="muted">
+              {counts.tbr} to read · {counts.reading} reading · {counts.read} read
+            </p>
+          </div>
+        </div>
+        <div className="app-header__actions">
+          <button className="btn btn--ghost" onClick={() => setDialog({ kind: 'import' })}>
+            Import list
+          </button>
+          <button className="btn btn--primary" onClick={() => setDialog({ kind: 'add' })}>
+            + Add book
+          </button>
+        </div>
+      </header>
+
+      <div className="toolbar">
+        <div className="segmented" role="tablist" aria-label="Filter by status">
+          {(['all', ...STATUSES] as StatusFilter[]).map((s) => (
+            <button
+              key={s}
+              role="tab"
+              aria-selected={filter === s}
+              className={`segmented__item ${filter === s ? 'segmented__item--active' : ''}`}
+              onClick={() => setFilter(s)}
+            >
+              {s === 'all' ? 'All' : STATUS_LABELS[s]}
+              <span className="segmented__count">{counts[s]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="toolbar__right">
+          <input
+            className="search"
+            type="search"
+            placeholder="Search title, author, source…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search books"
+          />
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort by">
+            <option value="recent">Recently added</option>
+            <option value="title">Title A–Z</option>
+            <option value="author">Author A–Z</option>
+          </select>
+        </div>
+      </div>
+
+      {books.length === 0 ? (
+        <section className="empty">
+          <h2>Your shelf is empty</h2>
+          <p className="muted">
+            Add a book you heard about, or paste a bookstagram caption and we’ll pull out the titles.
+          </p>
+          <div className="empty__actions">
+            <button className="btn btn--primary" onClick={() => setDialog({ kind: 'import' })}>
+              Import from a post
+            </button>
+            <button className="btn btn--ghost" onClick={() => setDialog({ kind: 'add' })}>
+              Add manually
+            </button>
+          </div>
+        </section>
+      ) : visible.length === 0 ? (
+        <section className="empty empty--compact">
+          <p className="muted">No books match these filters.</p>
+        </section>
+      ) : (
+        <section className="grid">
+          {visible.map((book) => (
+            <BookCard
+              key={book.id}
+              book={book}
+              onStatusChange={(status) => updateBook(book.id, { status })}
+              onEdit={() => setDialog({ kind: 'edit', book })}
+              onDelete={() => deleteBook(book)}
+            />
+          ))}
+        </section>
+      )}
+
+      {dialog.kind === 'add' && (
+        <BookFormDialog
+          onClose={closeDialog}
+          onSave={(book) => {
+            addBooks([book])
+            closeDialog()
+            setToast({ message: `Added “${book.title}”` })
+          }}
+        />
+      )}
+      {dialog.kind === 'edit' && (
+        <BookFormDialog
+          initial={dialog.book}
+          onClose={closeDialog}
+          onSave={(book) => {
+            updateBook(dialog.book.id, book)
+            closeDialog()
+          }}
+        />
+      )}
+      {dialog.kind === 'import' && (
+        <ImportDialog
+          existingKeys={existingKeys}
+          onClose={closeDialog}
+          onImport={(items) => {
+            addBooks(items)
+            closeDialog()
+            setFilter('all')
+            setToast({ message: `Added ${items.length} book${items.length === 1 ? '' : 's'} to your shelf` })
+          }}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast.message}</span>
+          {toast.action && (
+            <button
+              className="link-btn"
+              onClick={() => {
+                toast.action!.run()
+                setToast(null)
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
