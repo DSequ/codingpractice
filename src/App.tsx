@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BookCard } from './components/BookCard'
 import { BookFormDialog } from './components/BookFormDialog'
 import { ImportDialog } from './components/ImportDialog'
+import { SyncBadge } from './components/SyncBadge'
 import { UpNext } from './components/UpNext'
 import { bookKey } from './lib/normalize'
 import { byRank, useBooks } from './lib/useBooks'
@@ -26,7 +27,7 @@ const SORTERS: Record<SortKey, (a: Book, b: Book) => number> = {
 }
 
 export default function App() {
-  const { books, addBooks, updateBook, removeBook, restoreBook, reorder } = useBooks()
+  const { books, addBooks, updateBook, removeBook, restoreBook, reorder, sync } = useBooks()
   const [view, setView] = useState<View>('shelf')
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [query, setQuery] = useState('')
@@ -93,6 +94,7 @@ export default function App() {
               {counts.tbr} to read · {counts.reading} reading · {counts.read} read
               {counts.paused > 0 && ` · ${counts.paused} paused`}
             </p>
+            <SyncBadge status={sync.status} viewerName={sync.viewerName} onRetry={sync.syncNow} />
           </div>
         </div>
         <div className="app-header__actions">

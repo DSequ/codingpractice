@@ -33,3 +33,19 @@ export function saveBooks(books: Book[]): void {
   const payload: StoredLibrary = { version: SCHEMA_VERSION, books }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
 }
+
+const TOMBSTONES_KEY = 'tbr.tombstones'
+
+/** Deleted book ids -> deletion time, kept until the sync server has them. */
+export function loadTombstones(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TOMBSTONES_KEY) ?? '{}') as unknown
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveTombstones(tombstones: Record<string, string>): void {
+  localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(tombstones))
+}

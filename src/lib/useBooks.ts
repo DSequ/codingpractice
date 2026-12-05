@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Book, NewBook } from '../types'
-import { loadBooks, saveBooks } from './storage'
+import { loadBooks, loadTombstones, saveBooks, saveTombstones } from './storage'
+import type { Tombstones } from './sync'
+import { useSync } from './useSync'
 
 function newId(): string {
   return crypto.randomUUID()
@@ -10,58 +12,92 @@ export function byRank(a: Book, b: Book): number {
   return a.rank - b.rank
 }
 
+interface Library {
+  books: Book[]
+  tombstones: Tombstones
+}
+
 export function useBooks() {
-  const [books, setBooks] = useState<Book[]>(loadBooks)
+  const [library, setLibrary] = useState<Library>(() => ({ books: loadBooks(), tombstones: loadTombstones() }))
+  const { books } = library
 
   useEffect(() => {
-    saveBooks(books)
-  }, [books])
+    saveBooks(library.books)
+    saveTombstones(library.tombstones)
+  }, [library])
+
+  const sync = useSync(library, setLibrary)
+
+  const updateBooks = useCallback((fn: (books: Book[]) => Book[]) => {
+    setLibrary((prev) => ({ ...prev, books: fn(prev.books) }))
+  }, [])
 
   /** New books jump to the front of the queue, keeping the order given. */
-  const addBooks = useCallback((items: NewBook[]) => {
-    const now = new Date().toISOString()
-    setBooks((prev) => {
-      const firstRank = prev.reduce((min, b) => Math.min(min, b.rank), 0) - items.length
-      const created = items.map((item, i) => ({
-        ...item,
-        id: newId(),
-        rank: firstRank + i,
-        addedAt: now,
-        updatedAt: now,
-      }))
-      return [...created, ...prev]
-    })
-  }, [])
+  const addBooks = useCallback(
+    (items: NewBook[]) => {
+      const now = new Date().toISOString()
+      updateBooks((prev) => {
+        const firstRank = prev.reduce((min, b) => Math.min(min, b.rank), 0) - items.length
+        const created = items.map((item, i) => ({
+          ...item,
+          id: newId(),
+          rank: firstRank + i,
+          addedAt: now,
+          updatedAt: now,
+        }))
+        return [...created, ...prev]
+      })
+    },
+    [updateBooks],
+  )
 
-  const updateBook = useCallback((id: string, patch: Partial<NewBook>) => {
-    setBooks((prev) =>
-      prev.map((b) => (b.id === id ? { ...b, ...patch, updatedAt: new Date().toISOString() } : b)),
-    )
-  }, [])
+  const updateBook = useCallback(
+    (id: string, patch: Partial<NewBook>) => {
+      updateBooks((prev) =>
+        prev.map((b) => (b.id === id ? { ...b, ...patch, updatedAt: new Date().toISOString() } : b)),
+      )
+    },
+    [updateBooks],
+  )
 
   const removeBook = useCallback((id: string) => {
-    setBooks((prev) => prev.filter((b) => b.id !== id))
+    setLibrary((prev) => ({
+      books: prev.books.filter((b) => b.id !== id),
+      tombstones: { ...prev.tombstones, [id]: new Date().toISOString() },
+    }))
   }, [])
 
+  /** Undo a delete. The restored copy is stamped newer than the deletion so it wins on other devices. */
   const restoreBook = useCallback((book: Book) => {
-    setBooks((prev) => (prev.some((b) => b.id === book.id) ? prev : [book, ...prev]))
+    setLibrary((prev) => {
+      if (prev.books.some((b) => b.id === book.id)) return prev
+      const { [book.id]: _deleted, ...tombstones } = prev.tombstones
+      return { books: [{ ...book, updatedAt: new Date().toISOString() }, ...prev.books], tombstones }
+    })
   }, [])
 
   /**
    * Reorders the given books (e.g. the TBR queue) by reusing the ranks they
    * already hold, so books outside the list keep their positions.
    */
-  const reorder = useCallback((orderedIds: string[]) => {
-    setBooks((prev) => {
-      const ids = new Set(orderedIds)
-      const ranks = prev
-        .filter((b) => ids.has(b.id))
-        .map((b) => b.rank)
-        .sort((a, b) => a - b)
-      const newRank = new Map(orderedIds.map((id, i) => [id, ranks[i]]))
-      return prev.map((b) => (newRank.has(b.id) ? { ...b, rank: newRank.get(b.id)! } : b))
-    })
-  }, [])
+  const reorder = useCallback(
+    (orderedIds: string[]) => {
+      const now = new Date().toISOString()
+      updateBooks((prev) => {
+        const ids = new Set(orderedIds)
+        const ranks = prev
+          .filter((b) => ids.has(b.id))
+          .map((b) => b.rank)
+          .sort((a, b) => a - b)
+        const newRank = new Map(orderedIds.map((id, i) => [id, ranks[i]]))
+        return prev.map((b) => {
+          const rank = newRank.get(b.id)
+          return rank === undefined || rank === b.rank ? b : { ...b, rank, updatedAt: now }
+        })
+      })
+    },
+    [updateBooks],
+  )
 
-  return { books, addBooks, updateBook, removeBook, restoreBook, reorder }
+  return { books, addBooks, updateBook, removeBook, restoreBook, reorder, sync }
 }

@@ -259,6 +259,21 @@ textarea {
   font-weight: 500;
 }
 
+.btn--square {
+  width: 34px;
+  padding: 0;
+}
+
+.btn--square svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .btn--danger:not(:disabled):hover {
   color: var(--danger);
 }
@@ -347,7 +362,7 @@ textarea {
 
 .grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -431,6 +446,7 @@ textarea {
   border-radius: 8px;
   margin-right: auto;
   min-height: 34px;
+  flex-shrink: 0;
 }
 
 .status-select--tbr {
@@ -699,6 +715,7 @@ textarea {
   display: flex;
   flex-direction: column;
   width: 100%;
+  min-width: 0;
   max-height: 92vh;
   max-height: 92dvh;
   background: var(--surface);
@@ -870,11 +887,8 @@ input[type='checkbox'] {
 
 .source-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin: 0 -16px;
-  padding: 0 16px 2px;
 }
 
 .source-tab {
@@ -1304,12 +1318,6 @@ input[type='checkbox'] {
     flex: 0 0 auto;
   }
 
-  .source-tabs {
-    flex-wrap: wrap;
-    margin: 0;
-    padding: 0;
-  }
-
   .field-row,
   .book-form {
     flex-direction: row;
@@ -1358,4 +1366,44 @@ input[type='checkbox'] {
   color: var(--warn);
   font-size: 13px;
   font-weight: 500;
+}
+
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sync-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.sync-badge--synced .sync-badge__dot {
+  background: var(--ok);
+}
+
+.sync-badge--syncing .sync-badge__dot,
+.sync-badge--connecting .sync-badge__dot {
+  background: var(--reading);
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.sync-badge--offline .sync-badge__dot {
+  background: var(--warn);
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.3;
+  }
 }
