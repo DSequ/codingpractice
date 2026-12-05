@@ -113,7 +113,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
         setPhase({ kind: 'input' })
         setError(
           kind === 'image'
-            ? 'Couldn’t find any books in those screenshots. Check the recognized text below and fix it up.'
+            ? 'Couldn’t recognize any books in those screenshots. Fix up the recognized text below, or type the title.'
             : 'No books found. Try one book per line, like “Title by Author”.',
         )
         if (kind === 'image' && result.text) {
@@ -126,9 +126,10 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
       setRecognizedText(result.text)
       setFormat(result.format)
       setStatus(result.candidates.some((c) => c.status) ? 'keep' : 'tbr')
-      setSelected(new Set(result.candidates.filter((c) => !isDuplicate(c)).map((c) => c.id)))
+      setSelected(new Set(result.candidates.filter((c) => !isDuplicate(c) && !c.tentative).map((c) => c.id)))
       setPhase({ kind: 'review' })
-      if (kind !== 'csv' && result.candidates.length <= AUTO_ENRICH_LIMIT) void enrich(result.candidates)
+      const unenriched = result.candidates.filter((c) => c.enrichment !== 'matched')
+      if (kind !== 'csv' && unenriched.length <= AUTO_ENRICH_LIMIT) void enrich(unenriched)
     } catch (e) {
       setPhase({ kind: 'input' })
       setError(e instanceof Error ? e.message : 'Something went wrong.')
@@ -294,7 +295,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
               />
               <strong>Choose screenshots</strong>
               <span className="muted">
-                Instagram or TikTok posts with book lists. You can pick several, or paste an image here.
+                Book-list posts from Instagram or TikTok, or book covers. You can pick several, or paste an image here.
               </span>
             </label>
             {images.length > 0 && (

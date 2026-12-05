@@ -44,6 +44,11 @@ async function search(params: Record<string, string>, limit: number, signal?: Ab
   return data.docs
 }
 
+/** Free-text search, most relevant first. */
+export async function searchBooks(q: string, limit = 5, signal?: AbortSignal): Promise<BookMatch[]> {
+  return (await search({ q }, limit, signal)).map(toMatch)
+}
+
 /** Best single match for a title (and author, when known). Prefers results that have a cover. */
 export async function findBook(
   title: string,

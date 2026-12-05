@@ -5,10 +5,11 @@ import type { ImportProgress } from './types'
  * loaded on demand (it's large), and its worker, WASM core and English model
  * are fetched from the jsDelivr CDN on first use and then cached by the browser.
  */
+/** Returns the recognized text of each image, in order. */
 export async function recognizeImages(
   files: File[],
   onProgress?: (progress: ImportProgress) => void,
-): Promise<string> {
+): Promise<string[]> {
   const { createWorker } = await import('tesseract.js')
   let current = 0
   const report = (label: string, fraction: number) =>
@@ -30,7 +31,7 @@ export async function recognizeImages(
       texts.push(data.text)
       current++
     }
-    return texts.join('\n')
+    return texts
   } finally {
     await worker.terminate()
   }

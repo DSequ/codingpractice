@@ -88,6 +88,7 @@ export function ImportReview({
               </p>
             </div>
             <div className="review-row__badges">
+              {c.tentative && <span className="badge badge--warn">Best guess</span>}
               {c.status && <span className={`badge badge--${c.status}`}>{STATUS_LABELS[c.status]}</span>}
               {isDuplicate(c) && <span className="badge badge--warn">Already on shelf</span>}
               {!c.author && <span className="badge badge--warn">No author</span>}

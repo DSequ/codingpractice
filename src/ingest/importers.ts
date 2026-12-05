@@ -1,8 +1,11 @@
+import { matchCover } from './coverMatch'
 import { recognizeImages } from './ocr'
+import { searchBooks } from './openLibrary'
 import { parseBookList } from './parseBookList'
 import { parseReadingExport } from './parseReadingExport'
 import {
   ImporterUnavailableError,
+  type Candidate,
   type ImportInput,
   type ImportKind,
   type ImportOptions,
@@ -13,11 +16,22 @@ import {
 const imageImporter: Importer<'image'> = {
   kind: 'image',
   label: 'Screenshots',
-  description: 'Read titles off screenshots of Instagram or TikTok book-list posts.',
+  description: 'Read titles off screenshots of book-list posts or book covers.',
   available: true,
   extract: async ({ files }, options) => {
-    const text = await recognizeImages(files, options?.onProgress)
-    return { candidates: parseBookList(text), text }
+    const texts = await recognizeImages(files, options?.onProgress)
+    const candidates: Candidate[] = []
+    for (const [i, text] of texts.entries()) {
+      const listed = parseBookList(text)
+      if (listed.length > 0) {
+        candidates.push(...listed)
+        continue
+      }
+      // No list in this image: treat it as a cover.
+      options?.onProgress?.({ label: 'Matching cover on Open Library…', progress: (i + 1) / texts.length })
+      candidates.push(...(await matchCover(text, (q) => searchBooks(q, 5))))
+    }
+    return { candidates, text: texts.join('\n') }
   },
 }
 
