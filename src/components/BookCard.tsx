@@ -47,11 +47,25 @@ export function BookCard({ book, queuePosition, onStatusChange, onEdit, onDelete
               </option>
             ))}
           </select>
-          <button className="btn btn--ghost btn--sm" onClick={onEdit}>
-            Edit
+          <button
+            className="btn btn--ghost btn--sm btn--square"
+            onClick={onEdit}
+            aria-label={`Edit ${book.title}`}
+            title="Edit"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M4 20h4L19 9l-4-4L4 16v4Z M13.5 6.5l4 4" />
+            </svg>
           </button>
-          <button className="btn btn--ghost btn--sm btn--danger" onClick={onDelete} aria-label={`Delete ${book.title}`}>
-            Delete
+          <button
+            className="btn btn--ghost btn--sm btn--square btn--danger"
+            onClick={onDelete}
+            aria-label={`Delete ${book.title}`}
+            title="Delete"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3" />
+            </svg>
           </button>
         </div>
       </div>

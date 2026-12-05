@@ -20,8 +20,11 @@ const MAX_TEXT = 200_000
 // "(The Hunger Games, #1)", "(National Book Award Finalist)", "(Reese's Book Club Pick)"
 const TITLE_SUFFIX = /\s*\((?:[^()]*#\d+(?:\.\d+)?|[^()]*\b(?:award|finalist|winner|pick|edition|selection)\b[^()]*)\)\s*$/iu
 
+/** Publisher tags like "Good Material: A Read with Jenna Pick" or "…: Reese's Book Club". */
+const PROMO_SUFFIX = /\s*[:(]\s*(?:an?\s+)?[^:()]*\b(?:book club|read with jenna|club pick)\b[^:()]*\)?\s*$/iu
+
 function cleanTitle(title: string): string {
-  return title.replace(TITLE_SUFFIX, '').replace(/\s+/g, ' ').trim()
+  return title.replace(TITLE_SUFFIX, '').replace(PROMO_SUFFIX, '').replace(/\s+/g, ' ').trim()
 }
 
 function asArray<T>(value: T | T[] | undefined): T[] {

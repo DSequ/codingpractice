@@ -55,6 +55,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
   const [status, setStatus] = useState<BookStatus | 'keep'>('tbr')
   const [error, setError] = useState<string | null>(null)
   const [enriching, setEnriching] = useState(false)
+  const [adding, setAdding] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
 
   const thumbnails = useMemo(() => images.map((f) => URL.createObjectURL(f)), [images])
@@ -146,6 +147,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
   const back = () => {
     abortRef.current?.abort()
     setEnriching(false)
+    setAdding(false)
     setPhase({ kind: 'input' })
   }
 
@@ -170,15 +172,32 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
 
   const chosen = candidates.filter((c) => selected.has(c.id) && c.title.trim())
 
-  const confirm = () => {
+  const confirm = async () => {
+    const missing = chosen.filter((c) => !c.coverUrl && (!c.enrichment || c.enrichment === 'idle'))
+    const found = new Map<string, Awaited<ReturnType<typeof findBook>>>()
+    if (missing.length > 0 && missing.length <= AUTO_ENRICH_LIMIT) {
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      setAdding(true)
+      await mapWithConcurrency(missing, 4, async (c) => {
+        try {
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
+          found.set(c.id, await findBook(c.title, c.author, signal))
+        } catch {
+          // Covers are a nice-to-have; add the book without one.
+        }
+      })
+      if (controller.signal.aborted) return
+    }
     onImport(
       chosen.map((c) => ({
         title: c.title.trim(),
-        author: c.author.trim(),
-        coverUrl: c.coverUrl,
-        year: c.year,
+        author: c.author.trim() || found.get(c.id)?.author || '',
+        coverUrl: c.coverUrl ?? found.get(c.id)?.coverUrl,
+        year: c.year ?? found.get(c.id)?.year,
         isbn: c.isbn,
-        openLibraryKey: c.openLibraryKey,
+        openLibraryKey: c.openLibraryKey ?? found.get(c.id)?.openLibraryKey,
         status: status === 'keep' ? (c.status ?? 'tbr') : status,
         source: source.trim() || resultSource || (format ? `${format} import` : undefined),
         sourceUrl: sourceUrl.trim() || (kind === 'url' ? link.trim() : undefined),
@@ -222,8 +241,8 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
                 ))}
               </select>
             </label>
-            <button className="btn btn--primary" onClick={confirm} disabled={chosen.length === 0}>
-              Add {chosen.length}
+            <button className="btn btn--primary" onClick={confirm} disabled={chosen.length === 0 || adding}>
+              {adding ? 'Finding covers…' : `Add ${chosen.length}`}
             </button>
           </>
         }

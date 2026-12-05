@@ -27,6 +27,18 @@ describe('extractBooks', () => {
     expect(extractBooks(html).books).toMatchObject([{ title: 'The Stranger', author: 'Albert Camus' }])
   })
 
+  it.each([
+    ['Good Material: A Read with Jenna Pick', 'Good Material'],
+    ['Daisy Jones & The Six (Reese’s Book Club)', 'Daisy Jones & The Six'],
+    ['Lessons in Chemistry: A GMA Book Club Pick', 'Lessons in Chemistry'],
+    ['The Club', 'The Club'],
+    ['Children of Time: A Novel of Big Ideas', 'Children of Time: A Novel of Big Ideas'],
+  ])('strips publisher promo tags from %s', (raw, title) => {
+    const ld = { '@type': 'Book', name: raw, author: 'Someone' }
+    const html = `<script type="application/ld+json">${JSON.stringify(ld)}</script>`
+    expect(extractBooks(html).books[0].title).toBe(title)
+  })
+
   it('falls back to main-content text without nav or scripts', () => {
     const page = extractBooks('<nav>Home - Books</nav><main><p>Circe by Madeline Miller</p><script>x()</script></main>')
     expect(page.books).toEqual([])
