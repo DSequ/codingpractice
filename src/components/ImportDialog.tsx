@@ -42,6 +42,9 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
   const [text, setText] = useState('')
   const [images, setImages] = useState<File[]>([])
   const [csvFile, setCsvFile] = useState<File | null>(null)
+  const [link, setLink] = useState('')
+  const [notice, setNotice] = useState<string | undefined>()
+  const [resultSource, setResultSource] = useState<string | undefined>()
   const [source, setSource] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
   const [phase, setPhase] = useState<Phase>({ kind: 'input' })
@@ -96,7 +99,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
     if (kind === 'image') return images.length ? { kind, files: images } : null
     if (kind === 'csv') return csvFile ? { kind, file: csvFile } : null
     if (kind === 'text') return text.trim() ? { kind, text } : null
-    return null
+    return link.trim() ? { kind, url: link.trim() } : null
   }
 
   const start = async () => {
@@ -114,7 +117,9 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
         setError(
           kind === 'image'
             ? 'Couldn’t recognize any books in those screenshots. Fix up the recognized text below, or type the title.'
-            : 'No books found. Try one book per line, like “Title by Author”.',
+            : kind === 'url'
+              ? 'Couldn’t find a book list on that page.'
+              : 'No books found. Try one book per line, like “Title by Author”.',
         )
         if (kind === 'image' && result.text) {
           setText(result.text)
@@ -125,6 +130,8 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
       setCandidates(result.candidates)
       setRecognizedText(result.text)
       setFormat(result.format)
+      setNotice(result.notice)
+      setResultSource(result.sourceLabel)
       setStatus(result.candidates.some((c) => c.status) ? 'keep' : 'tbr')
       setSelected(new Set(result.candidates.filter((c) => !isDuplicate(c) && !c.tentative).map((c) => c.id)))
       setPhase({ kind: 'review' })
@@ -173,8 +180,8 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
         isbn: c.isbn,
         openLibraryKey: c.openLibraryKey,
         status: status === 'keep' ? (c.status ?? 'tbr') : status,
-        source: source.trim() || (format ? `${format} import` : undefined),
-        sourceUrl: sourceUrl.trim() || undefined,
+        source: source.trim() || resultSource || (format ? `${format} import` : undefined),
+        sourceUrl: sourceUrl.trim() || (kind === 'url' ? link.trim() : undefined),
         addedVia: ADDED_VIA[kind],
       })),
     )
@@ -188,7 +195,9 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
         subtitle={
           format
             ? `From your ${format} export. Pick the ones you want on your shelf.`
-            : 'Fix anything we misread, then add the ones you want.'
+            : resultSource
+              ? `From “${resultSource}”. Pick the ones you want on your shelf.`
+              : 'Fix anything we misread, then add the ones you want.'
         }
         onClose={close}
         footer={
@@ -219,6 +228,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
           </>
         }
       >
+        {notice && <p className="notice">{notice}</p>}
         <ImportReview
           candidates={candidates}
           selected={selected}
@@ -246,7 +256,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
     <Modal
       wide
       title="Import books"
-      subtitle="Grab recs from a post or your old reading app, and review them before they land on your shelf."
+      subtitle="Grab recs from a post, a best-seller list or your old reading app, and review them before they land on your shelf."
       onClose={close}
       footer={
         <>
@@ -360,7 +370,27 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
           </>
         )}
 
-        {kind !== 'csv' && (
+        {kind === 'url' && (
+          <>
+            <label className="field">
+              <span>Link to a book list</span>
+              <input
+                type="url"
+                inputMode="url"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && start()}
+                placeholder="https://www.nytimes.com/books/best-sellers/"
+              />
+            </label>
+            <p className="hint">
+              Works with NYT best sellers, Goodreads lists, Wikipedia, publisher and magazine “best of” pages. For
+              Instagram or TikTok posts, import a screenshot instead.
+            </p>
+          </>
+        )}
+
+        {(kind === 'image' || kind === 'text') && (
           <div className="field-row">
             <label className="field">
               <span>Where’s it from? (optional)</span>

@@ -3,8 +3,8 @@ import { recognizeImages } from './ocr'
 import { searchBooks } from './openLibrary'
 import { parseBookList } from './parseBookList'
 import { parseReadingExport } from './parseReadingExport'
+import { importFromUrl } from './urlImport'
 import {
-  ImporterUnavailableError,
   type Candidate,
   type ImportInput,
   type ImportKind,
@@ -51,24 +51,20 @@ const csvImporter: Importer<'csv'> = {
   extract: async ({ file }) => parseReadingExport(await file.text()),
 }
 
-// Instagram/TikTok captions aren't fetchable from the browser (auth + CORS), so
-// this needs a server-side proxy or the platforms' oEmbed APIs, then parseBookList.
 const urlImporter: Importer<'url'> = {
   kind: 'url',
-  label: 'Paste a link',
-  description: 'Import straight from a post URL.',
-  available: false,
-  extract: async () => {
-    throw new ImporterUnavailableError('url')
-  },
+  label: 'Link',
+  description: 'A best-seller or “best of” list page: NYT, Goodreads, Wikipedia, publishers, magazines.',
+  available: true,
+  extract: async ({ url }) => importFromUrl(url),
 }
 
 /** Display order in the import dialog. */
 export const importers: { [K in ImportKind]: Importer<K> } = {
   image: imageImporter,
   text: textImporter,
-  csv: csvImporter,
   url: urlImporter,
+  csv: csvImporter,
 }
 
 export function runImport(input: ImportInput, options?: ImportOptions): Promise<ImportResult> {

@@ -1350,3 +1350,12 @@ input[type='checkbox'] {
     justify-content: flex-start;
   }
 }
+
+.notice {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 500;
+}

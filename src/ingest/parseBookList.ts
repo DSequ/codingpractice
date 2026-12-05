@@ -87,8 +87,9 @@ function splitTitleAuthor(line: string): ParsedLine | null {
   return null
 }
 
-/** App chrome that OCR picks up from Instagram/TikTok screenshots. */
-const SOCIAL_UI = [
+/** App chrome from Instagram/TikTok screenshots and web-page furniture from link imports. */
+const UI_NOISE = [
+  /^(?:advertisement|continue reading|read more|see more|shop now|buy now|subscribe|sign up|newsletter)\b/i,
   /^liked by\b/i,
   /^view (?:all )?[\d,.]+ (?:comments|replies)/i,
   /\b[\d,.]+[km]?\s+(?:likes?|comments?|views?|shares?|followers?|replies)\b/i,
@@ -98,7 +99,7 @@ const SOCIAL_UI = [
 
 function isNoise(line: string): boolean {
   if ((line.match(/\p{L}/gu) ?? []).length < 3) return true
-  return /https?:\/\/|www\./i.test(line) || /^@\S+$/u.test(line) || SOCIAL_UI.some((re) => re.test(line))
+  return /https?:\/\/|www\./i.test(line) || /^@\S+$/u.test(line) || UI_NOISE.some((re) => re.test(line))
 }
 
 function isHeading(line: string): boolean {

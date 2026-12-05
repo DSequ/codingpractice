@@ -54,6 +54,10 @@ export interface ImportResult {
   text?: string
   /** Name of a recognized export format, e.g. "Goodreads". */
   format?: string
+  /** Suggested "where's it from" label, e.g. the imported page's title. */
+  sourceLabel?: string
+  /** Something the user should know about this result, e.g. that it's sample data. */
+  notice?: string
 }
 
 export interface ImportOptions {
