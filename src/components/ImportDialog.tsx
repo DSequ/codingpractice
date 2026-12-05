@@ -198,6 +198,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
         year: c.year ?? found.get(c.id)?.year,
         isbn: c.isbn,
         openLibraryKey: c.openLibraryKey ?? found.get(c.id)?.openLibraryKey,
+        rating: c.rating,
         status: status === 'keep' ? (c.status ?? 'tbr') : status,
         source: source.trim() || resultSource || (format ? `${format} import` : undefined),
         sourceUrl: sourceUrl.trim() || (kind === 'url' ? link.trim() : undefined),

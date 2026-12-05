@@ -10,7 +10,7 @@ import { STATUSES, STATUS_LABELS, type Book, type BookStatus } from './types'
 
 type View = 'shelf' | 'next'
 type StatusFilter = BookStatus | 'all'
-type SortKey = 'queue' | 'recent' | 'title' | 'author'
+type SortKey = 'queue' | 'recent' | 'rating' | 'title' | 'author'
 
 type Dialog = { kind: 'none' } | { kind: 'add' } | { kind: 'edit'; book: Book } | { kind: 'import' }
 
@@ -22,6 +22,7 @@ interface Toast {
 const SORTERS: Record<SortKey, (a: Book, b: Book) => number> = {
   queue: byRank,
   recent: (a, b) => b.addedAt.localeCompare(a.addedAt),
+  rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.title.localeCompare(b.title),
   title: (a, b) => a.title.localeCompare(b.title),
   author: (a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title),
 }
@@ -164,6 +165,7 @@ export default function App() {
               <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort by">
                 <option value="recent">Recently added</option>
                 <option value="queue">Queue order</option>
+                <option value="rating">Highest rated</option>
                 <option value="title">Title A–Z</option>
                 <option value="author">Author A–Z</option>
               </select>
@@ -197,6 +199,7 @@ export default function App() {
                   book={book}
                   queuePosition={queuePositions.get(book.id)}
                   onStatusChange={(status) => updateBook(book.id, { status })}
+                  onRate={(rating) => updateBook(book.id, { rating })}
                   onEdit={() => setDialog({ kind: 'edit', book })}
                   onDelete={() => deleteBook(book)}
                 />

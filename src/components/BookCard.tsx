@@ -1,16 +1,18 @@
 import { STATUSES, STATUS_LABELS, type Book, type BookStatus } from '../types'
 import { Cover } from './Cover'
+import { StarRating } from './StarRating'
 
 interface BookCardProps {
   book: Book
   /** 1-based position in the "Up next" queue, for TBR books. */
   queuePosition?: number
   onStatusChange: (status: BookStatus) => void
+  onRate: (rating: number | undefined) => void
   onEdit: () => void
   onDelete: () => void
 }
 
-export function BookCard({ book, queuePosition, onStatusChange, onEdit, onDelete }: BookCardProps) {
+export function BookCard({ book, queuePosition, onStatusChange, onRate, onEdit, onDelete }: BookCardProps) {
   return (
     <article className="book-card">
       <Cover title={book.title} author={book.author} url={book.coverUrl} />
@@ -19,6 +21,10 @@ export function BookCard({ book, queuePosition, onStatusChange, onEdit, onDelete
           {book.title}
         </h3>
         <p className="book-card__author">{book.author || <span className="muted">Unknown author</span>}</p>
+        <div className="rating-row">
+          <StarRating value={book.rating} onChange={onRate} label={`Rating for ${book.title}`} />
+          {book.rating !== undefined && <span className="rating-row__value">{book.rating.toFixed(1)}</span>}
+        </div>
         <div className="chips">
           {queuePosition !== undefined && <span className="chip chip--queue">#{queuePosition} in queue</span>}
           {book.source && (

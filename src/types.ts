@@ -28,6 +28,8 @@ export interface Book {
   year?: number
   isbn?: string
   openLibraryKey?: string
+  /** 0.5–5 in half-star steps; absent when unrated. */
+  rating?: number
   addedVia: AddedVia
   addedAt: string
   updatedAt: string

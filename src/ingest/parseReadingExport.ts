@@ -1,3 +1,4 @@
+import { normalizeRating } from '../lib/rating'
 import type { BookStatus } from '../types'
 import { parseCsvRecords } from './csv'
 import { coverUrlFromIsbn } from './openLibrary'
@@ -56,6 +57,7 @@ const goodreads: ExportFormat = {
       status: SHELF_TO_STATUS[shelf] ?? 'tbr',
       isbn: cleanIsbn(r.ISBN13) ?? cleanIsbn(r.ISBN),
       year: toYear(r['Original Publication Year']) ?? toYear(r['Year Published']),
+      rating: normalizeRating(r['My Rating']),
       raw: `Goodreads · ${shelf || 'no shelf'}`,
     })
   },
@@ -72,6 +74,8 @@ const storyGraph: ExportFormat = {
       author: r.Authors.split(',').slice(0, 2).map((a) => a.trim()).join(' & '),
       status: SHELF_TO_STATUS[status] ?? 'tbr',
       isbn: cleanIsbn(r['ISBN/UID']),
+      // StoryGraph allows quarter stars; round to the nearest half.
+      rating: normalizeRating(r['Star Rating']),
       raw: `StoryGraph · ${status || 'no status'}`,
     })
   },

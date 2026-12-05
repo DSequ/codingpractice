@@ -3,6 +3,7 @@ import { findBook } from '../ingest/openLibrary'
 import { STATUSES, STATUS_LABELS, type Book, type BookStatus, type NewBook } from '../types'
 import { Cover } from './Cover'
 import { Modal } from './Modal'
+import { StarRating } from './StarRating'
 
 interface BookFormDialogProps {
   initial?: Book
@@ -22,6 +23,7 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [year, setYear] = useState(initial?.year)
   const [openLibraryKey, setOpenLibraryKey] = useState(initial?.openLibraryKey)
+  const [rating, setRating] = useState(initial?.rating)
   const [lookup, setLookup] = useState<LookupState>({ kind: 'idle' })
 
   const lookUp = async () => {
@@ -59,6 +61,7 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
       notes: notes.trim() || undefined,
       year,
       openLibraryKey,
+      rating,
       addedVia: initial?.addedVia ?? 'manual',
     })
   }
@@ -115,6 +118,20 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
               <span>Cover image URL</span>
               <input value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} placeholder="https://…" />
             </label>
+          </div>
+          <div className="field">
+            <span>Your rating</span>
+            <div className="rating-row">
+              <StarRating value={rating} onChange={setRating} label="Your rating" size="lg" />
+              {rating !== undefined && (
+                <>
+                  <span className="rating-row__value">{rating.toFixed(1)}</span>
+                  <button type="button" className="link-btn" onClick={() => setRating(undefined)}>
+                    Clear
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           <div className="field-row">
             <label className="field">

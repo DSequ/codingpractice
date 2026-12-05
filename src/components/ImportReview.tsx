@@ -90,6 +90,7 @@ export function ImportReview({
             <div className="review-row__badges">
               {c.tentative && <span className="badge badge--warn">Best guess</span>}
               {c.status && <span className={`badge badge--${c.status}`}>{STATUS_LABELS[c.status]}</span>}
+              {c.rating !== undefined && <span className="badge badge--rating">★ {c.rating.toFixed(1)}</span>}
               {isDuplicate(c) && <span className="badge badge--warn">Already on shelf</span>}
               {!c.author && <span className="badge badge--warn">No author</span>}
               {c.enrichment === 'pending' && <span className="badge">Looking up…</span>}

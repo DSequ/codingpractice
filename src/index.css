@@ -433,6 +433,82 @@ textarea {
   text-overflow: ellipsis;
 }
 
+.rating-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.rating-row__value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.star-rating {
+  --star-size: 22px;
+  --star-on: #e3a128;
+
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px 0;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.star-rating--lg {
+  --star-size: 32px;
+
+  gap: 4px;
+}
+
+.star-rating:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.star {
+  position: relative;
+  width: var(--star-size);
+  height: var(--star-size);
+}
+
+.star svg {
+  display: block;
+  width: var(--star-size);
+  height: var(--star-size);
+  fill: var(--star-on);
+  stroke: var(--star-on);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.star .star__outline {
+  fill: none;
+  stroke: var(--muted);
+  opacity: 0.45;
+}
+
+.star-rating--empty .star__outline {
+  opacity: 0.3;
+}
+
+.star__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.badge.badge--rating {
+  color: #9a6a0e;
+  background: #fbefd2;
+}
+
 .chip--queue {
   background: var(--accent-soft);
   color: var(--accent);
@@ -1171,6 +1247,10 @@ input[type='checkbox'] {
 /* Tablet and up */
 
 @media (min-width: 720px) {
+  .star-rating:not(.star-rating--lg) {
+    --star-size: 18px;
+  }
+
   input,
   select,
   textarea {
