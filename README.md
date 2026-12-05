@@ -1,49 +1,64 @@
 # TBR Shelf
 
-A "to be read" tracker for book recs you find on Instagram, TikTok and elsewhere. Add books by hand, or import them from screenshots, pasted captions, or a Goodreads / StoryGraph export. Every import goes through a review step before anything is saved.
+A "to be read" tracker for book recs you find on Instagram, TikTok and elsewhere. Add books by hand, or import them from screenshots (of posts or book covers), pasted captions, links to best-seller and best-of lists, or a Goodreads / StoryGraph export. Every import goes through a review step before anything is saved.
 
 ## Run it
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm test         # parser unit tests (Vitest)
-npm run build    # type-check + production build
+npm run dev      # http://localhost:5173, including the /api routes
+npm test         # unit tests (Vitest)
+npm run build    # type-check + production build (+ database migrations when DATABASE_URL is set)
 npm run lint
 ```
 
-Stack: Vite, React 19, TypeScript. Data lives in `localStorage` for now.
+Stack: Vite, React 19, TypeScript, with a few server functions in `api/`. The library is always saved in `localStorage`, so the app works offline. When the server is reachable, it also syncs to Postgres.
 
 ## Features
 
-- **Shelf**: cover grid with status (To be read / Reading / Read), search, status filters, sorting, edit, and delete with undo.
-- **Up next**: the TBR queue in priority order. Drag to reorder (mouse, touch or keyboard), move a book to the top, or start reading it. The top three are highlighted, and a "Reading now" section sits above the queue.
+- **Shelf**: cover grid with five statuses (To be read, Reading, Paused, Read, Did not finish), plus search, status filters, sorting, edit, and delete with undo.
+- **Up next**: the TBR queue in priority order. Drag to reorder (mouse, touch or keyboard), move a book to the top, or start reading it. New and imported books go to the top. Above the queue, "Reading now" lists books in progress, with paused ones offering Resume.
 - **Import**:
-  - *Screenshots*: OCR runs in the browser with Tesseract.js, so images never leave the device. It skips Instagram/TikTok screen text and rejoins list items that wrapped onto two lines.
+  - *Screenshots*: OCR runs in the browser with Tesseract.js, so images never leave the device. It skips Instagram/TikTok screen text and rejoins list items that wrapped onto two lines. If a screenshot has no "Title by Author" text, it's treated as a **book cover**: the cover's words are matched against Open Library. Confident matches come pre-checked; looser ones are offered unchecked as "Best guess".
   - *Paste text*: captions, notes-app lists, anything with "Title by Author", "Title — Author" or "Title (Author)" lines.
-  - *Goodreads / StoryGraph CSV*: keeps each book's shelf (to-read, currently reading, read) and pulls covers by ISBN.
-  - *Link*: placeholder; see below.
-- **Open Library enrichment**: fills in covers, missing authors and publication years during import, and from "Find cover" in the add form.
+  - *Link*: paste a list page, such as an NYT best-sellers list, a Goodreads list, a publisher's best-of page or a Wikipedia table. The server reads structured book data on the page (JSON-LD, schema.org microdata, Title/Author tables) and falls back to the page text. NYT lists use the NYT Books API when `NYT_API_KEY` is set; without it, you get labeled sample data. Instagram and TikTok links are refused with a hint to screenshot instead, because those pages are behind a login.
+  - *Goodreads / StoryGraph CSV*: keeps each book's shelf (to-read, currently reading, paused, read, did-not-finish) and pulls covers by ISBN.
+- **Open Library enrichment**: during review, fills in covers, missing authors and years for imports of up to 30 books, and for the selected books when you add them. The add form's "Find cover" uses it too.
+- **Sync**: signed-in viewers sync their library through `/api/books`, which pulls on open and on focus and pushes about a second after each change. The newest edit to a book wins, and deletes sync too. The header shows the sync state; without the server, the app shows "Saved on this device".
 - Mobile-first layout: dialogs open as bottom sheets on phones, with touch-sized controls.
+
+## Hosting
+
+The app is built to be published as a private Cursor app:
+
+- `cursor-app.json` asks for a Postgres database. `migrations/` holds its schema, applied by `scripts/migrate.mjs` during the build.
+- Sign-in comes from Cursor. `cursor/identity.ts` is generated, so don't edit it. Each signed-in viewer only sees their own books.
+- Locally, `npm run dev` serves `api/*.ts` through a Vite plugin with an in-memory PGlite database. `cursor/identity.dev.ts` provides a simulated "Dev Viewer".
+- Link import fetches pages server-side, with guards. It only connects to public IP addresses, checked at connect time and on every redirect. Responses are capped at 3 MB and requests time out after 10 s.
 
 ## Code map
 
 ```
+api/                      server functions: books (sync), import-url (link import)
+server/                   db (pg / PGlite), safeFetch, extractBooks, nyt, dev API plugin
+migrations/               Postgres schema
 src/
   ingest/                 everything that turns outside data into reviewable candidates
     types.ts              ImportInput / Candidate / Importer contracts
-    importers.ts          registry: image (OCR), text, csv, url (stub)
-    parseBookList.ts      free-text heuristics shared by text + OCR (+ future URL import)
+    importers.ts          registry: image (OCR + cover match), text, url, csv
+    parseBookList.ts      free-text heuristics shared by text, OCR and link import
+    coverMatch.ts         cover text → Open Library matches
     parseReadingExport.ts Goodreads / StoryGraph / generic CSV mapping
+    urlImport.ts          client side of link import
     ocr.ts                lazy-loaded Tesseract.js
     openLibrary.ts        search + cover helpers
-  lib/                    storage (versioned localStorage), useBooks hook, normalization
-  components/             Shelf cards, Up next queue, dialogs
+  lib/                    storage (versioned localStorage), useBooks, useSync, sync merge rules
+  components/             Shelf cards, Up next queue, dialogs, sync badge
 ```
 
 To add a source, add a variant to `ImportInput` and register an `Importer` in `importers.ts`. Unstructured sources should produce text and pass it to `parseBookList`, so the parsing rules stay in one place.
 
 ## Not built yet
 
-- **Link import**: Instagram and TikTok captions can't be fetched from the browser because of login walls and CORS. This needs a small server proxy or the platforms' oEmbed APIs.
-- **Sync across devices**: today each browser keeps its own copy of the library.
+- **Installable app / share sheet**: an installable app needs a web manifest and a service worker. Receiving shared screenshots needs the Web Share Target API, which Android Chrome supports and iOS Safari doesn't.
+- **Better cover recognition**: OCR can't read stylized cover titles. A vision model would, but it needs an API key and costs money per image.
