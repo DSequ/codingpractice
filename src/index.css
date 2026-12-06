@@ -1061,6 +1061,15 @@ textarea {
   font-size: 14px;
 }
 
+.field > span.field__error {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
 .checkbox {
   display: inline-flex;
   align-items: center;
@@ -1625,6 +1634,10 @@ input[type='checkbox'] {
 
 .sync-badge--offline .sync-badge__dot {
   background: var(--warn);
+}
+
+.sync-badge--full .sync-badge__dot {
+  background: var(--danger);
 }
 
 @keyframes pulse {

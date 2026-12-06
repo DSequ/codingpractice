@@ -6,6 +6,12 @@ const LABELS: Record<SyncStatus, string> = {
   synced: 'Synced',
   offline: 'Offline, will sync later',
   'local-only': 'Saved on this device',
+  full: 'Library full, not syncing',
+}
+
+const TITLES: Partial<Record<SyncStatus, string>> = {
+  'local-only': 'Sync turns on when the app runs on its server.',
+  full: 'Synced libraries hold up to 50,000 books and deletions. New changes stay on this device.',
 }
 
 interface SyncBadgeProps {
@@ -21,7 +27,7 @@ export function SyncBadge({ status, viewerName, onRetry }: SyncBadgeProps) {
       type="button"
       className={`sync-badge sync-badge--${status}`}
       onClick={onRetry}
-      title={status === 'local-only' ? 'Sync turns on when the app runs on its server.' : 'Sync now'}
+      title={TITLES[status] ?? 'Sync now'}
     >
       <span className="sync-badge__dot" aria-hidden />
       {label}

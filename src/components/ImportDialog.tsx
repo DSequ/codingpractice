@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react
 import { importers, runImport } from '../ingest/importers'
 import { findBook, mapWithConcurrency } from '../ingest/openLibrary'
 import type { Candidate, ImportInput, ImportKind, ImportProgress } from '../ingest/types'
+import { safeLink } from '../lib/links'
 import { bookKey, normalizeForMatch } from '../lib/normalize'
 import { STATUSES, STATUS_LABELS, type AddedVia, type BookStatus, type NewBook } from '../types'
 import { ImportReview } from './ImportReview'
@@ -107,9 +108,11 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
     return link.trim() ? { kind, url: link.trim() } : null
   }
 
+  const badPostLink = (kind === 'image' || kind === 'text') && sourceUrl.trim() !== '' && !safeLink(sourceUrl)
+
   const start = async () => {
     const request = input()
-    if (!request) return
+    if (!request || badPostLink) return
     setError(null)
     setPhase({ kind: 'working', progress: { label: 'Reading…', progress: 0 } })
     try {
@@ -206,7 +209,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
         finishedAt: c.finishedAt,
         status: status === 'keep' ? (c.status ?? 'tbr') : status,
         source: source.trim() || resultSource || (format ? `${format} import` : undefined),
-        sourceUrl: sourceUrl.trim() || (kind === 'url' ? link.trim() : undefined),
+        sourceUrl: safeLink(sourceUrl) ?? (kind === 'url' ? safeLink(link) : undefined),
         addedVia: ADDED_VIA[kind],
       })),
     )
@@ -288,7 +291,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
           <button className="btn btn--ghost" onClick={close}>
             Cancel
           </button>
-          <button className="btn btn--primary" onClick={start} disabled={!input() || working}>
+          <button className="btn btn--primary" onClick={start} disabled={!input() || badPostLink || working}>
             {working ? 'Working…' : 'Find books'}
           </button>
         </>
@@ -423,7 +426,19 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
             </label>
             <label className="field">
               <span>Post link (optional)</span>
-              <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://instagram.com/p/…" />
+              <input
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                placeholder="https://instagram.com/p/…"
+                inputMode="url"
+                aria-invalid={badPostLink}
+                aria-describedby={badPostLink ? 'post-link-error' : undefined}
+              />
+              {badPostLink && (
+                <span id="post-link-error" className="error field__error">
+                  Use a web link, like https://instagram.com/p/…
+                </span>
+              )}
             </label>
           </div>
         )}

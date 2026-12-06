@@ -1,4 +1,5 @@
 import { formatDay } from '../lib/dates'
+import { safeLink } from '../lib/links'
 import { STATUSES, STATUS_LABELS, type Book, type BookStatus } from '../types'
 import { Cover } from './Cover'
 import { StarRating } from './StarRating'
@@ -14,6 +15,7 @@ interface BookCardProps {
 }
 
 export function BookCard({ book, queuePosition, onStatusChange, onRate, onEdit, onDelete }: BookCardProps) {
+  const link = safeLink(book.sourceUrl)
   return (
     <article className="book-card">
       <Cover title={book.title} author={book.author} url={book.coverUrl} />
@@ -38,8 +40,8 @@ export function BookCard({ book, queuePosition, onStatusChange, onRate, onEdit, 
             ))}
           {book.source && (
             <span className="chip" title={book.source}>
-              {book.sourceUrl ? (
-                <a href={book.sourceUrl} target="_blank" rel="noreferrer">
+              {link ? (
+                <a href={link} target="_blank" rel="noreferrer">
                   {book.source}
                 </a>
               ) : (

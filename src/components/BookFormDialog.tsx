@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { findBook } from '../ingest/openLibrary'
 import { isISODate, todayISO } from '../lib/dates'
+import { safeLink } from '../lib/links'
 import { STATUSES, STATUS_LABELS, type Book, type BookStatus, type NewBook } from '../types'
 import { Cover } from './Cover'
 import { Modal } from './Modal'
@@ -32,6 +33,7 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
     if (next === 'read' && !finishedAt) setFinishedAt(todayISO())
   }
   const [lookup, setLookup] = useState<LookupState>({ kind: 'idle' })
+  const badLink = sourceUrl.trim() !== '' && !safeLink(sourceUrl)
 
   const lookUp = async () => {
     if (!title.trim()) return
@@ -57,14 +59,14 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!title.trim()) return
+    if (!title.trim() || badLink) return
     onSave({
       title: title.trim(),
       author: author.trim(),
       coverUrl: coverUrl.trim() || undefined,
       status,
       source: source.trim() || undefined,
-      sourceUrl: sourceUrl.trim() || undefined,
+      sourceUrl: safeLink(sourceUrl),
       notes: notes.trim() || undefined,
       year,
       openLibraryKey,
@@ -84,7 +86,7 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
           <button type="button" className="btn btn--ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" form="book-form" className="btn btn--primary" disabled={!title.trim()}>
+          <button type="submit" form="book-form" className="btn btn--primary" disabled={!title.trim() || badLink}>
             {initial ? 'Save changes' : 'Add to shelf'}
           </button>
         </>
@@ -157,7 +159,19 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
             </label>
             <label className="field">
               <span>Source link</span>
-              <input value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://instagram.com/p/…" />
+              <input
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                placeholder="https://instagram.com/p/…"
+                inputMode="url"
+                aria-invalid={badLink}
+                aria-describedby={badLink ? 'source-link-error' : undefined}
+              />
+              {badLink && (
+                <span id="source-link-error" className="error field__error">
+                  Use a web link, like https://instagram.com/p/…
+                </span>
+              )}
             </label>
           </div>
           <label className="field">

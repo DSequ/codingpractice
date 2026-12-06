@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Book } from '../types'
 import { mergeRemote, pendingChanges, type RemoteRow, type Tombstones } from './sync'
 
-export type SyncStatus = 'connecting' | 'synced' | 'syncing' | 'offline' | 'local-only'
+export type SyncStatus = 'connecting' | 'synced' | 'syncing' | 'offline' | 'local-only' | 'full'
 
 const PUSH_DELAY_MS = 1200
 
@@ -38,6 +38,10 @@ export function useSync(library: Library, apply: (next: Library) => void) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ changes }),
       })
+      if (res.status === 507) {
+        setStatus('full')
+        return
+      }
       if (!res.ok) throw new Error(String(res.status))
       for (const c of changes) known.current.set(c.id, c.updatedAt)
       const sentDeletions = changes.filter((c) => c.deleted).map((c) => c.id)

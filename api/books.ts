@@ -1,10 +1,12 @@
 import { sql } from '../server/db.js'
 import { errorJson, json, readJson, rejectCrossSite, requireViewer } from '../server/http.js'
+import { saveChanges, type Change } from '../server/library.js'
 
 /**
  * Sync endpoint for the signed-in viewer's library.
  *   GET  -> every row (books and deletion tombstones) with its last-modified time
- *   POST -> { changes: [{ id, data, updatedAt, deleted }] }, applied last-write-wins
+ *   POST -> { changes: [{ id, data, updatedAt, deleted }] }, applied last-write-wins;
+ *           507 when the viewer's library would pass MAX_ROWS_PER_VIEWER
  */
 
 const MAX_CHANGES = 2000
@@ -15,13 +17,6 @@ interface Row {
   id: string
   data: unknown
   updated_at: Date | string
-  deleted: boolean
-}
-
-interface Change {
-  id: string
-  data: unknown
-  updatedAt: string
   deleted: boolean
 }
 
@@ -67,15 +62,9 @@ export async function POST(request: Request): Promise<Response> {
     return errorJson('Invalid changes.', 400)
   }
 
-  for (const c of changes) {
-    await sql(
-      `insert into books (owner, id, data, updated_at, deleted)
-       values ($1, $2, $3, $4, $5)
-       on conflict (owner, id) do update
-         set data = excluded.data, updated_at = excluded.updated_at, deleted = excluded.deleted
-         where books.updated_at < excluded.updated_at`,
-      [viewer.owner, c.id, c.deleted ? null : JSON.stringify(c.data), c.updatedAt, c.deleted],
-    )
+  const result = await saveChanges(viewer.owner, changes)
+  if (!result.ok) {
+    return errorJson(`Your library is full (${result.limit.toLocaleString('en-US')} books and deletions).`, 507)
   }
-  return json({ applied: changes.length })
+  return json({ applied: result.applied })
 }

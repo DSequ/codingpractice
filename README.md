@@ -26,7 +26,7 @@ Stack: Vite, React 19, TypeScript, with a few server functions in `api/`. The li
   - *Link*: paste a list page, such as an NYT best-sellers list, a Goodreads list, a publisher's best-of page or a Wikipedia table. The server reads structured book data on the page (JSON-LD, schema.org microdata, Title/Author tables) and falls back to the page text. NYT lists use the NYT Books API when `NYT_API_KEY` is set; without it, you get labeled sample data. Instagram and TikTok links are refused with a hint to screenshot instead, because those pages are behind a login.
   - *Goodreads / StoryGraph CSV*: keeps each book's shelf (to-read, currently reading, paused, read, did-not-finish) and pulls covers by ISBN.
 - **Open Library enrichment**: during review, fills in covers, missing authors and years for imports of up to 30 books, and for the selected books when you add them. The add form's "Find cover" uses it too.
-- **Sync**: signed-in viewers sync their library through `/api/books`, which pulls on open and on focus and pushes about a second after each change. The newest edit to a book wins, and deletes sync too. The header shows the sync state; without the server, the app shows "Saved on this device".
+- **Sync**: signed-in viewers sync their library through `/api/books`, which pulls on open and on focus and pushes about a second after each change. The newest edit to a book wins, and deletes sync too. Each account holds up to 50,000 books and deletions; past that, the header says "Library full" and new changes stay on the device. The header shows the sync state; without the server, the app shows "Saved on this device".
 - Mobile-first layout: dialogs open as bottom sheets on phones, with touch-sized controls.
 
 ## Hosting
@@ -36,6 +36,7 @@ The app is built to be published as a private Cursor app:
 - `cursor-app.json` asks for a Postgres database. `migrations/` holds its schema, applied by `scripts/migrate.mjs` during the build.
 - Sign-in comes from Cursor. `cursor/identity.ts` is generated, so don't edit it. Each signed-in viewer only sees their own books.
 - Locally, `npm run dev` serves `api/*.ts` through a Vite plugin with an in-memory PGlite database. `cursor/identity.dev.ts` provides a simulated "Dev Viewer".
+- Source links must be web addresses (http or https). The form adds https:// to a bare "instagram.com/p/…" and refuses anything else. The server strips other schemes before storing, and cards only render links that pass the same check.
 - Link import fetches pages server-side, with guards. It only connects to public IP addresses, checked at connect time and on every redirect. Responses are capped at 3 MB and requests time out after 10 s.
 
 ## Code map
