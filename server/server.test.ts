@@ -52,15 +52,69 @@ describe('safeFetch guards', () => {
     (ip) => expect(isPublicAddress(ip)).toBe(false),
   )
 
-  it('allows public addresses', () => {
+  it.each([
+    // IPv4-mapped, in every notation the URL parser or DNS can produce
+    '::ffff:7f00:1',
+    '::FFFF:7F00:0001',
+    '0:0:0:0:0:ffff:7f00:1',
+    '0000:0000:0000:0000:0000:ffff:7f00:0001',
+    '::ffff:a00:1',
+    '::ffff:a9fe:a9fe',
+    '::ffff:c0a8:101',
+    '::ffff:0:0',
+    // other ranges that embed or tunnel IPv4
+    '::7f00:1',
+    '::127.0.0.1',
+    '::ffff:0:7f00:1',
+    '64:ff9b::7f00:1',
+    '64:ff9b:1::1',
+    '2002:7f00:1::1',
+    '2001:0:4136:e378:8000:63bf:3fff:fdd2',
+    // local, reserved and malformed
+    '::',
+    'fe80::1%eth0',
+    'fec0::1',
+    'ff02::1',
+    '100::1',
+    '2001:db8::1',
+    '192.0.2.1',
+    '203.0.113.9',
+    '::ffff:300.1.1.1',
+    '1::2::3',
+    'not-an-ip',
+  ])('blocks %s', (ip) => expect(isPublicAddress(ip)).toBe(false))
+
+  it('allows public addresses, including public IPv4 written as IPv6', () => {
     expect(isPublicAddress('151.101.1.164')).toBe(true)
     expect(isPublicAddress('2606:4700::1')).toBe(true)
+    expect(isPublicAddress('2001:4860:4860::8888')).toBe(true)
+    expect(isPublicAddress('::ffff:151.101.1.164')).toBe(true)
+    expect(isPublicAddress('::ffff:9765:1a4')).toBe(true)
   })
 
-  it.each(['file:///etc/passwd', 'http://localhost/', 'http://127.0.0.1/', 'https://user:pw@example.com/', 'https://example.com:8080/'])(
-    'rejects %s',
-    (url) => expect(() => parsePublicUrl(url)).toThrow(),
-  )
+  it.each([
+    'file:///etc/passwd',
+    'http://localhost/',
+    'http://localhost./',
+    'http://127.0.0.1/',
+    'http://2130706433/',
+    'http://0x7f.0.0.1/',
+    'http://017700000001/',
+    'http://[::1]/',
+    'http://[::ffff:127.0.0.1]/',
+    'http://[::ffff:7f00:1]/',
+    'http://[0:0:0:0:0:ffff:7f00:1]/',
+    'http://[::ffff:a9fe:a9fe]/latest/meta-data/',
+    'http://[::ffff:10.0.0.1]/',
+    'http://[64:ff9b::a9fe:a9fe]/',
+    'https://user:pw@example.com/',
+    'https://example.com:8080/',
+  ])('rejects %s', (url) => expect(() => parsePublicUrl(url)).toThrow())
+
+  it('accepts public links', () => {
+    expect(parsePublicUrl('https://www.nytimes.com/books/best-sellers/').hostname).toBe('www.nytimes.com')
+    expect(parsePublicUrl('http://[2606:4700::1]/').hostname).toBe('[2606:4700::1]')
+  })
 })
 
 describe('nyt', () => {

@@ -37,7 +37,7 @@ The app is built to be published as a private Cursor app:
 - Sign-in comes from Cursor. `cursor/identity.ts` is generated, so don't edit it. Each signed-in viewer only sees their own books.
 - Locally, `npm run dev` serves `api/*.ts` through a Vite plugin with an in-memory PGlite database. `cursor/identity.dev.ts` provides a simulated "Dev Viewer".
 - Source links must be web addresses (http or https). The form adds https:// to a bare "instagram.com/p/…" and refuses anything else. The server strips other schemes before storing, and cards only render links that pass the same check.
-- Link import fetches pages server-side, with guards. It only connects to public IP addresses, checked at connect time and on every redirect. Responses are capped at 3 MB and requests time out after 10 s.
+- Link import fetches pages server-side, with guards. It only connects to public IP addresses, checked at connect time and on every redirect. IPv6 addresses are expanded before checking, so an IPv4 address mapped into IPv6 (in any notation) is judged as the IPv4 address it carries. Other ranges that embed or tunnel IPv4 (NAT64, 6to4, Teredo, IPv4-compatible) are refused outright. Responses are capped at 3 MB and requests time out after 10 s.
 
 ## Code map
 

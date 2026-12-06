@@ -21,18 +21,30 @@ for (const [net, prefix] of [
   ['169.254.0.0', 16],
   ['172.16.0.0', 12],
   ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
   ['192.168.0.0', 16],
   ['198.18.0.0', 15],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
   ['224.0.0.0', 3],
 ] as const) {
   blocked.addSubnet(net, prefix, 'ipv4')
 }
+// IPv4-mapped addresses (::ffff:0:0/96) are unwrapped in isPublicAddress. Every other range
+// that embeds or tunnels an IPv4 address is refused outright rather than decoded.
 for (const [net, prefix] of [
-  ['::', 128],
-  ['::1', 128],
-  ['fc00::', 7],
-  ['fe80::', 10],
-  ['64:ff9b::', 96],
+  ['::', 96], // unspecified, loopback and IPv4-compatible
+  ['::ffff:0:0:0', 96], // IPv4-translated
+  ['64:ff9b::', 96], // NAT64
+  ['64:ff9b:1::', 48], // local-use NAT64
+  ['100::', 64], // discard
+  ['2001::', 32], // Teredo
+  ['2001:db8::', 32], // documentation
+  ['2002::', 16], // 6to4
+  ['fc00::', 7], // unique local
+  ['fe80::', 10], // link-local
+  ['fec0::', 10], // site-local
+  ['ff00::', 8], // multicast
 ] as const) {
   blocked.addSubnet(net, prefix, 'ipv6')
 }
@@ -44,12 +56,38 @@ export class UnsafeUrlError extends Error {
   }
 }
 
+/** The eight 16-bit groups of an IPv6 address, in any notation (compressed, hex or dotted tail). */
+function ipv6Groups(address: string): number[] | null {
+  let text = address.toLowerCase()
+  const dotted = text.match(/^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(2).map(Number)
+    if ([a, b, c, d].some((n) => n > 255)) return null
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
+  }
+  const halves = text.split('::')
+  if (halves.length > 2) return null
+  const parse = (part: string) => (part === '' ? [] : part.split(':').map((g) => (/^[\da-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN)))
+  const head = parse(halves[0])
+  const tail = halves.length === 2 ? parse(halves[1]) : []
+  const missing = 8 - head.length - tail.length
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null
+  const groups = [...head, ...Array<number>(halves.length === 2 ? missing : 0).fill(0), ...tail]
+  return groups.some(Number.isNaN) ? null : groups
+}
+
 export function isPublicAddress(address: string): boolean {
-  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)
-  if (mapped) return isPublicAddress(mapped[1])
   const family = isIP(address)
-  if (family === 0) return false
-  return !blocked.check(address, family === 4 ? 'ipv4' : 'ipv6')
+  if (family === 4) return !blocked.check(address, 'ipv4')
+  // A zone index (fe80::1%eth0) only ever names a local interface.
+  if (family !== 6 || address.includes('%')) return false
+  const groups = ipv6Groups(address)
+  if (!groups) return false
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    const [hi, lo] = groups.slice(6)
+    return isPublicAddress(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`)
+  }
+  return !blocked.check(groups.map((g) => g.toString(16)).join(':'), 'ipv6')
 }
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
@@ -78,7 +116,7 @@ export function parsePublicUrl(raw: string): URL {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new UnsafeUrlError('Only web links can be imported.')
   if (url.username || url.password) throw new UnsafeUrlError()
   if (url.port && url.port !== '80' && url.port !== '443') throw new UnsafeUrlError()
-  const host = url.hostname.replace(/^\[|\]$/g, '')
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
   if (isIP(host) && !isPublicAddress(host)) throw new UnsafeUrlError()
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal')) throw new UnsafeUrlError()
   return url
