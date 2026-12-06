@@ -1,6 +1,8 @@
+import { normalizeForMatch } from '../lib/normalize'
 import { matchCover } from './coverMatch'
 import { recognizeImages } from './ocr'
 import { searchBooks } from './openLibrary'
+import { parseBookCard } from './parseBookCard'
 import { parseBookList } from './parseBookList'
 import { parseReadingExport } from './parseReadingExport'
 import { importFromUrl } from './urlImport'
@@ -13,25 +15,50 @@ import {
   type Importer,
 } from './types'
 
+/** A single-book review card wins unless the text is clearly a list of several books. */
+function booksInText(text: string): Candidate[] {
+  const listed = parseBookList(text)
+  const card = parseBookCard(text)
+  if (card && listed.filter((c) => c.confidence === 'high').length < 2) return [card]
+  return listed
+}
+
+/** Carousel slides often repeat a book (cover slide + details slide); keep one entry per title. */
+function mergeDuplicates(candidates: Candidate[]): Candidate[] {
+  const byTitle = new Map<string, Candidate>()
+  for (const c of candidates) {
+    const key = normalizeForMatch(c.title)
+    const kept = byTitle.get(key)
+    if (!kept) {
+      byTitle.set(key, c)
+      continue
+    }
+    kept.author ||= c.author
+    kept.coverUrl ??= c.coverUrl
+    kept.tentative &&= c.tentative
+  }
+  return [...byTitle.values()]
+}
+
 const imageImporter: Importer<'image'> = {
   kind: 'image',
   label: 'Screenshots',
-  description: 'Read titles off screenshots of book-list posts or book covers.',
+  description: 'Read titles off screenshots of book-list posts, review cards or book covers.',
   available: true,
   extract: async ({ files }, options) => {
     const texts = await recognizeImages(files, options?.onProgress)
     const candidates: Candidate[] = []
     for (const [i, text] of texts.entries()) {
-      const listed = parseBookList(text)
-      if (listed.length > 0) {
-        candidates.push(...listed)
+      const found = booksInText(text)
+      if (found.length > 0) {
+        candidates.push(...found)
         continue
       }
-      // No list in this image: treat it as a cover.
+      // No list or review card in this image: treat it as a cover.
       options?.onProgress?.({ label: 'Matching cover on Open Library…', progress: (i + 1) / texts.length })
       candidates.push(...(await matchCover(text, (q) => searchBooks(q, 5))))
     }
-    return { candidates, text: texts.join('\n') }
+    return { candidates: mergeDuplicates(candidates), text: texts.join('\n\n') }
   },
 }
 
@@ -40,7 +67,7 @@ const textImporter: Importer<'text'> = {
   label: 'Paste text',
   description: 'An Instagram caption, a notes-app list, anything with titles and authors.',
   available: true,
-  extract: async ({ text }) => ({ candidates: parseBookList(text), text }),
+  extract: async ({ text }) => ({ candidates: booksInText(text), text }),
 }
 
 const csvImporter: Importer<'csv'> = {

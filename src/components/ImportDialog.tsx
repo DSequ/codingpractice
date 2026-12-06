@@ -83,7 +83,11 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
           enrichment: 'matched',
           // Adopt Open Library's casing/punctuation only when it's clearly the same title.
           title: normalizeForMatch(match.title) === normalizeForMatch(current.title) ? match.title : current.title,
-          author: current.author || match.author,
+          // Same name, better spelling ("Freida Mcfadden" from an all-caps screenshot → "Freida McFadden").
+          author:
+            !current.author || normalizeForMatch(match.author) === normalizeForMatch(current.author)
+              ? match.author || current.author
+              : current.author,
           coverUrl: current.coverUrl ?? match.coverUrl,
           year: current.year ?? match.year,
           openLibraryKey: match.openLibraryKey,

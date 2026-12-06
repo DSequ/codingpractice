@@ -41,9 +41,13 @@ function cleanAuthor(value: string): string {
     .trim()
 }
 
+/** Words from publisher names and review-card labels that never appear in a person's name. */
+const NOT_A_NAME =
+  /\b(?:publishing|publishers?|press|books|edition|genres?|pages?|rating|fiction|nonfiction|count|paperback|hardcover|audiobook|format)\b/i
+
 function looksLikeAuthor(value: string): boolean {
   if (!value || value.length > 60 || /https?:|www\./i.test(value)) return false
-  if (!/^\p{Lu}/u.test(value)) return false
+  if (!/^\p{Lu}/u.test(value) || NOT_A_NAME.test(value)) return false
   const words = value.split(/\s+/)
   return words.length <= MAX_AUTHOR_WORDS
 }
