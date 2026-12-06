@@ -509,6 +509,22 @@ textarea {
   background: #fbefd2;
 }
 
+.chip--finished {
+  background: var(--ok-soft);
+  color: var(--read);
+  font-weight: 600;
+}
+
+.chip.chip--action {
+  border: 1px dashed var(--read);
+  background: transparent;
+  color: var(--read);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .chip--queue {
   background: var(--accent-soft);
   color: var(--accent);
@@ -771,6 +787,135 @@ textarea {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/* By year */
+
+.years {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.year-summary {
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.year-summary__headline {
+  font-family: var(--serif);
+  font-size: 19px;
+}
+
+.year-summary__headline strong {
+  font-size: 34px;
+  color: var(--read);
+  margin-right: 4px;
+}
+
+.year-summary__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.year-summary__star,
+.finished-row__rating {
+  color: #c98a12;
+}
+
+.year-month__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+
+.year-month__title .muted {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.finished-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.finished-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px 8px 8px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.finished-row:hover {
+  border-color: var(--read);
+}
+
+.finished-row--undated {
+  cursor: default;
+  flex-wrap: wrap;
+}
+
+.finished-row--undated:hover {
+  border-color: var(--border);
+}
+
+.finished-row__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.finished-row__text strong {
+  font-family: var(--serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.finished-row__text .muted {
+  font-size: 13px;
+}
+
+.finished-row__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.finished-row--undated input {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.year-undated > p {
+  margin-bottom: 10px;
+  font-size: 14px;
 }
 
 /* Modal: bottom sheet on phones, centered dialog on larger screens */

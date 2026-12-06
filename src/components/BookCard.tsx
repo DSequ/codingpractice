@@ -1,3 +1,4 @@
+import { formatDay } from '../lib/dates'
 import { STATUSES, STATUS_LABELS, type Book, type BookStatus } from '../types'
 import { Cover } from './Cover'
 import { StarRating } from './StarRating'
@@ -27,6 +28,14 @@ export function BookCard({ book, queuePosition, onStatusChange, onRate, onEdit, 
         </div>
         <div className="chips">
           {queuePosition !== undefined && <span className="chip chip--queue">#{queuePosition} in queue</span>}
+          {book.status === 'read' &&
+            (book.finishedAt ? (
+              <span className="chip chip--finished">Finished {formatDay(book.finishedAt)}</span>
+            ) : (
+              <button type="button" className="chip chip--action" onClick={onEdit}>
+                Add finish date
+              </button>
+            ))}
           {book.source && (
             <span className="chip" title={book.source}>
               {book.sourceUrl ? (

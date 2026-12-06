@@ -30,6 +30,8 @@ export interface Book {
   openLibraryKey?: string
   /** 0.5–5 in half-star steps; absent when unrated. */
   rating?: number
+  /** Local calendar date (`YYYY-MM-DD`) the book was finished; counts toward that year when status is "read". */
+  finishedAt?: string
   addedVia: AddedVia
   addedAt: string
   updatedAt: string

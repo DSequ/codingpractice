@@ -203,6 +203,7 @@ export function ImportDialog({ existingKeys, onImport, onClose }: ImportDialogPr
         isbn: c.isbn,
         openLibraryKey: c.openLibraryKey ?? found.get(c.id)?.openLibraryKey,
         rating: c.rating,
+        finishedAt: c.finishedAt,
         status: status === 'keep' ? (c.status ?? 'tbr') : status,
         source: source.trim() || resultSource || (format ? `${format} import` : undefined),
         sourceUrl: sourceUrl.trim() || (kind === 'url' ? link.trim() : undefined),

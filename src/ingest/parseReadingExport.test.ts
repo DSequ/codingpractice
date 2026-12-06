@@ -24,14 +24,16 @@ describe('parseReadingExport', () => {
     ])
     expect(candidates[0].coverUrl).toContain('/isbn/9781649374042-')
     expect(candidates.map((c) => c.rating)).toEqual([undefined, 5])
+    expect(candidates.map((c) => c.finishedAt)).toEqual([undefined, '2023-06-01'])
   })
 
   it('maps a StoryGraph export', () => {
-    const csv = `Title,Authors,Contributors,ISBN/UID,Format,Read Status,Star Rating,Review,Content Warnings,Content Warning Description,Tags,Owned?
-Good Omens,"Terry Pratchett, Neil Gaiman",,9780060853983,paperback,currently-reading,,,,,,No
-Piranesi,Susanna Clarke,,sg-123abc,digital,to-read,,,,,,No
-Ulysses,James Joyce,,,paperback,did-not-finish,1.75,,,,,No
-Middlemarch,George Eliot,,,paperback,paused,4.25,,,,,No`
+    const csv = `Title,Authors,Contributors,ISBN/UID,Format,Read Status,Last Date Read,Star Rating,Review,Content Warnings,Content Warning Description,Tags,Owned?
+Good Omens,"Terry Pratchett, Neil Gaiman",,9780060853983,paperback,currently-reading,,,,,,,No
+Piranesi,Susanna Clarke,,sg-123abc,digital,to-read,,,,,,,No
+Ulysses,James Joyce,,,paperback,did-not-finish,,1.75,,,,,No
+Middlemarch,George Eliot,,,paperback,paused,,4.25,,,,,No
+Circe,Madeline Miller,,,paperback,read,2025/03/14,5,,,,,No`
     const { format, candidates } = parseReadingExport(csv)
     expect(format).toBe('StoryGraph')
     expect(candidates).toMatchObject([
@@ -39,6 +41,7 @@ Middlemarch,George Eliot,,,paperback,paused,4.25,,,,,No`
       { title: 'Piranesi', author: 'Susanna Clarke', status: 'tbr', isbn: undefined },
       { title: 'Ulysses', status: 'dnf', rating: 2 },
       { title: 'Middlemarch', status: 'paused', rating: 4.5 },
+      { title: 'Circe', status: 'read', rating: 5, finishedAt: '2025-03-14' },
     ])
     expect(candidates[0].rating).toBeUndefined()
   })

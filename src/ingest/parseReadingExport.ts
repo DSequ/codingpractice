@@ -1,3 +1,4 @@
+import { parseExportDate } from '../lib/dates'
 import { normalizeRating } from '../lib/rating'
 import type { BookStatus } from '../types'
 import { parseCsvRecords } from './csv'
@@ -58,6 +59,7 @@ const goodreads: ExportFormat = {
       isbn: cleanIsbn(r.ISBN13) ?? cleanIsbn(r.ISBN),
       year: toYear(r['Original Publication Year']) ?? toYear(r['Year Published']),
       rating: normalizeRating(r['My Rating']),
+      finishedAt: parseExportDate(r['Date Read']),
       raw: `Goodreads · ${shelf || 'no shelf'}`,
     })
   },
@@ -76,6 +78,7 @@ const storyGraph: ExportFormat = {
       isbn: cleanIsbn(r['ISBN/UID']),
       // StoryGraph allows quarter stars; round to the nearest half.
       rating: normalizeRating(r['Star Rating']),
+      finishedAt: parseExportDate(r['Last Date Read'] || r['Dates Read']),
       raw: `StoryGraph · ${status || 'no status'}`,
     })
   },

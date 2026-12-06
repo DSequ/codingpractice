@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Book, NewBook } from '../types'
+import { todayISO } from './dates'
 import { loadBooks, loadTombstones, saveBooks, saveTombstones } from './storage'
 import type { Tombstones } from './sync'
 import { useSync } from './useSync'
@@ -51,10 +52,20 @@ export function useBooks() {
     [updateBooks],
   )
 
+  /**
+   * Marking a book read stamps today's date unless the patch sets `finishedAt` itself
+   * or the book already has one (so an accidental Read → To be read → Read keeps it).
+   */
   const updateBook = useCallback(
     (id: string, patch: Partial<NewBook>) => {
       updateBooks((prev) =>
-        prev.map((b) => (b.id === id ? { ...b, ...patch, updatedAt: new Date().toISOString() } : b)),
+        prev.map((b) => {
+          if (b.id !== id) return b
+          const next = { ...b, ...patch, updatedAt: new Date().toISOString() }
+          const justFinished = patch.status === 'read' && b.status !== 'read'
+          if (justFinished && !('finishedAt' in patch) && !b.finishedAt) next.finishedAt = todayISO()
+          return next
+        }),
       )
     },
     [updateBooks],

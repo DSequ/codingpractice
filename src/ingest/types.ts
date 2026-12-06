@@ -38,6 +38,7 @@ export interface Candidate {
   isbn?: string
   openLibraryKey?: string
   rating?: number
+  finishedAt?: string
   enrichment: EnrichmentState
   /** A guess the user should confirm, so it starts unchecked in review. */
   tentative?: boolean

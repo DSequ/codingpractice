@@ -2,17 +2,19 @@ import { useEffect, useMemo, useState } from 'react'
 import { BookCard } from './components/BookCard'
 import { BookFormDialog } from './components/BookFormDialog'
 import { ImportDialog } from './components/ImportDialog'
+import { ReadingYears } from './components/ReadingYears'
 import { SyncBadge } from './components/SyncBadge'
 import { UpNext } from './components/UpNext'
+import { formatDay, isISODate, todayISO, yearOf } from './lib/dates'
 import { bookKey } from './lib/normalize'
 import { byRank, useBooks } from './lib/useBooks'
 import { STATUSES, STATUS_LABELS, type Book, type BookStatus } from './types'
 
-type View = 'shelf' | 'next'
+type View = 'shelf' | 'next' | 'years'
 type StatusFilter = BookStatus | 'all'
-type SortKey = 'queue' | 'recent' | 'rating' | 'title' | 'author'
+type SortKey = 'queue' | 'recent' | 'finished' | 'rating' | 'title' | 'author'
 
-type Dialog = { kind: 'none' } | { kind: 'add' } | { kind: 'edit'; book: Book } | { kind: 'import' }
+type Dialog = { kind: 'none' } | { kind: 'add' } | { kind: 'edit'; id: string } | { kind: 'import' }
 
 interface Toast {
   message: string
@@ -22,6 +24,7 @@ interface Toast {
 const SORTERS: Record<SortKey, (a: Book, b: Book) => number> = {
   queue: byRank,
   recent: (a, b) => b.addedAt.localeCompare(a.addedAt),
+  finished: (a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? '') || b.updatedAt.localeCompare(a.updatedAt),
   rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || a.title.localeCompare(b.title),
   title: (a, b) => a.title.localeCompare(b.title),
   author: (a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title),
@@ -70,9 +73,27 @@ export default function App() {
       .sort(SORTERS[sort])
   }, [books, filter, query, sort])
 
+  const finishedThisYear = useMemo(
+    () => books.filter((b) => b.status === 'read' && isISODate(b.finishedAt) && yearOf(b.finishedAt) === new Date().getFullYear()).length,
+    [books],
+  )
+
   const existingKeys = useMemo(() => new Set(books.map((b) => bookKey(b.title, b.author))), [books])
 
   const closeDialog = () => setDialog({ kind: 'none' })
+  const editing = dialog.kind === 'edit' ? books.find((b) => b.id === dialog.id) : undefined
+
+  const changeStatus = (id: string, status: BookStatus) => {
+    const book = books.find((b) => b.id === id)
+    if (!book) return
+    updateBook(id, { status })
+    if (status === 'read' && book.status !== 'read') {
+      setToast({
+        message: `Finished “${book.title}” · ${formatDay(book.finishedAt ?? todayISO())}`,
+        action: { label: 'Change date', run: () => setDialog({ kind: 'edit', id }) },
+      })
+    }
+  }
 
   const deleteBook = (book: Book) => {
     removeBook(book.id)
@@ -126,14 +147,29 @@ export default function App() {
           Up next
           {queue.length > 0 && <span className="segmented__count">{queue.length}</span>}
         </button>
+        <button
+          role="tab"
+          aria-selected={view === 'years'}
+          className={`view-tab ${view === 'years' ? 'view-tab--active' : ''}`}
+          onClick={() => setView('years')}
+        >
+          By year
+          {finishedThisYear > 0 && <span className="segmented__count">{finishedThisYear}</span>}
+        </button>
       </nav>
 
-      {view === 'next' ? (
+      {view === 'years' ? (
+        <ReadingYears
+          books={books}
+          onEdit={(id) => setDialog({ kind: 'edit', id })}
+          onSetFinished={(id, finishedAt) => updateBook(id, { finishedAt })}
+        />
+      ) : view === 'next' ? (
         <UpNext
           queue={queue}
           reading={reading}
           onReorder={reorder}
-          onStatusChange={(id, status) => updateBook(id, { status })}
+          onStatusChange={changeStatus}
           onAdd={() => setDialog({ kind: 'add' })}
         />
       ) : (
@@ -165,6 +201,7 @@ export default function App() {
               <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort by">
                 <option value="recent">Recently added</option>
                 <option value="queue">Queue order</option>
+                <option value="finished">Recently finished</option>
                 <option value="rating">Highest rated</option>
                 <option value="title">Title A–Z</option>
                 <option value="author">Author A–Z</option>
@@ -198,9 +235,9 @@ export default function App() {
                   key={book.id}
                   book={book}
                   queuePosition={queuePositions.get(book.id)}
-                  onStatusChange={(status) => updateBook(book.id, { status })}
+                  onStatusChange={(status) => changeStatus(book.id, status)}
                   onRate={(rating) => updateBook(book.id, { rating })}
-                  onEdit={() => setDialog({ kind: 'edit', book })}
+                  onEdit={() => setDialog({ kind: 'edit', id: book.id })}
                   onDelete={() => deleteBook(book)}
                 />
               ))}
@@ -219,12 +256,13 @@ export default function App() {
           }}
         />
       )}
-      {dialog.kind === 'edit' && (
+      {editing && (
         <BookFormDialog
-          initial={dialog.book}
+          key={editing.id}
+          initial={editing}
           onClose={closeDialog}
           onSave={(book) => {
-            updateBook(dialog.book.id, book)
+            updateBook(editing.id, book)
             closeDialog()
           }}
         />

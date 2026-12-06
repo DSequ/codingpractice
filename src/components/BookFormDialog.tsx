@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { findBook } from '../ingest/openLibrary'
+import { isISODate, todayISO } from '../lib/dates'
 import { STATUSES, STATUS_LABELS, type Book, type BookStatus, type NewBook } from '../types'
 import { Cover } from './Cover'
 import { Modal } from './Modal'
@@ -24,6 +25,12 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
   const [year, setYear] = useState(initial?.year)
   const [openLibraryKey, setOpenLibraryKey] = useState(initial?.openLibraryKey)
   const [rating, setRating] = useState(initial?.rating)
+  const [finishedAt, setFinishedAt] = useState(initial?.finishedAt ?? '')
+
+  const changeStatus = (next: BookStatus) => {
+    setStatus(next)
+    if (next === 'read' && !finishedAt) setFinishedAt(todayISO())
+  }
   const [lookup, setLookup] = useState<LookupState>({ kind: 'idle' })
 
   const lookUp = async () => {
@@ -62,6 +69,8 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
       year,
       openLibraryKey,
       rating,
+      // Leaving the date blank on a read book is allowed; it shows under "No finish date".
+      finishedAt: isISODate(finishedAt) ? finishedAt : undefined,
       addedVia: initial?.addedVia ?? 'manual',
     })
   }
@@ -106,7 +115,7 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
           <div className="field-row">
             <label className="field">
               <span>Status</span>
-              <select value={status} onChange={(e) => setStatus(e.target.value as BookStatus)}>
+              <select value={status} onChange={(e) => changeStatus(e.target.value as BookStatus)}>
                 {STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {STATUS_LABELS[s]}
@@ -119,19 +128,27 @@ export function BookFormDialog({ initial, onSave, onClose }: BookFormDialogProps
               <input value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} placeholder="https://…" />
             </label>
           </div>
-          <div className="field">
-            <span>Your rating</span>
-            <div className="rating-row">
-              <StarRating value={rating} onChange={setRating} label="Your rating" size="lg" />
-              {rating !== undefined && (
-                <>
-                  <span className="rating-row__value">{rating.toFixed(1)}</span>
-                  <button type="button" className="link-btn" onClick={() => setRating(undefined)}>
-                    Clear
-                  </button>
-                </>
-              )}
+          <div className="field-row">
+            <div className="field">
+              <span>Your rating</span>
+              <div className="rating-row">
+                <StarRating value={rating} onChange={setRating} label="Your rating" size="lg" />
+                {rating !== undefined && (
+                  <>
+                    <span className="rating-row__value">{rating.toFixed(1)}</span>
+                    <button type="button" className="link-btn" onClick={() => setRating(undefined)}>
+                      Clear
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
+            {status === 'read' && (
+              <label className="field">
+                <span>Finished on</span>
+                <input type="date" value={finishedAt} max={todayISO()} onChange={(e) => setFinishedAt(e.target.value)} />
+              </label>
+            )}
           </div>
           <div className="field-row">
             <label className="field">

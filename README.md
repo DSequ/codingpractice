@@ -18,6 +18,7 @@ Stack: Vite, React 19, TypeScript, with a few server functions in `api/`. The li
 
 - **Shelf**: cover grid with five statuses (To be read, Reading, Paused, Read, Did not finish), plus search, status filters, sorting, edit, and delete with undo.
 - **Ratings**: 1–5 stars in half-star steps on every card and in the edit form. Click or tap the left or right half of a star, drag across to scrub, or tap the current rating again to clear it. With the keyboard, the arrow keys move by half a star, 0–5 jump to that rating, and Home clears it. "Highest rated" sorts by rating. Goodreads and StoryGraph imports bring their ratings along; StoryGraph's quarter stars round to the nearest half.
+- **Yearly reading**: every Read book carries the exact day you finished it. Marking a book Read dates it today, and the toast offers "Change date". The edit form's "Finished on" field takes any past date. The **By year** tab groups finished books by year and then by month, with a count, the average rating and the busiest month. If you change a book's date from this tab, it follows the book to its new year. Read books without a date (from an older import, say) are listed under "No finish date", each with a date picker. Goodreads "Date Read" and StoryGraph "Last Date Read" come along on import. The shelf can sort by "Recently finished".
 - **Up next**: the TBR queue in priority order. Drag to reorder (mouse, touch or keyboard), move a book to the top, or start reading it. New and imported books go to the top. Above the queue, "Reading now" lists books in progress, with paused ones offering Resume.
 - **Import**:
   - *Screenshots*: OCR runs in the browser with Tesseract.js, so images never leave the device. It skips Instagram/TikTok screen text and rejoins list items that wrapped onto two lines. Pick several screenshots at once, for example every slide of a carousel; a book that shows up on more than one slide is listed once. Single-book **review cards** (a big title and author over fields like Genre / Publisher / Page count / My rating) are read from their heading. The poster's own rating isn't copied to yours. If a screenshot has no "Title by Author" text, it's treated as a **book cover**: the cover's words are matched against Open Library. Confident matches come pre-checked; looser ones are offered unchecked as "Best guess".
@@ -53,8 +54,8 @@ src/
     urlImport.ts          client side of link import
     ocr.ts                lazy-loaded Tesseract.js
     openLibrary.ts        search + cover helpers
-  lib/                    storage (versioned localStorage), useBooks, useSync, sync merge rules
-  components/             Shelf cards, Up next queue, dialogs, sync badge
+  lib/                    storage (versioned localStorage), useBooks, useSync, sync merge rules, dates, rating
+  components/             Shelf cards, Up next queue, By year (ReadingYears), dialogs, sync badge
 ```
 
 To add a source, add a variant to `ImportInput` and register an `Importer` in `importers.ts`. Unstructured sources should produce text and pass it to `parseBookList`, so the parsing rules stay in one place.
