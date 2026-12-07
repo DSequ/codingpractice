@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GET, POST } from '../api/books.js'
+import { rejectCrossSite } from './http.js'
 
 const post = (changes: unknown) =>
   POST(
@@ -30,5 +31,23 @@ describe('POST /api/books', () => {
 
   it('still refuses a request that is not a list of changes', async () => {
     expect((await post('nope')).status).toBe(400)
+  })
+})
+
+describe('rejectCrossSite', () => {
+  const req = (headers: Record<string, string>, url = 'https://internal-deploy.example.net/api/books') =>
+    new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers } })
+
+  it('lets the published app save when the proxy rewrites the host', () => {
+    const live = { origin: 'https://tbr-shelf.apps.grok.bot' }
+    expect(rejectCrossSite(req({ ...live, 'sec-fetch-site': 'same-origin' }))).toBeNull()
+    expect(rejectCrossSite(req({ ...live, 'x-forwarded-host': 'tbr-shelf.apps.grok.bot' }))).toBeNull()
+  })
+
+  it('refuses cross-site writes', () => {
+    expect(rejectCrossSite(req({ origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }))?.status).toBe(403)
+    expect(rejectCrossSite(req({ origin: 'https://evil.example', 'sec-fetch-site': 'same-site' }))?.status).toBe(403)
+    expect(rejectCrossSite(req({ origin: 'https://evil.example' }))?.status).toBe(403)
+    expect(rejectCrossSite(req({ origin: 'not a url' }))?.status).toBe(403)
   })
 })

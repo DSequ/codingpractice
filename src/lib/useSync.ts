@@ -19,17 +19,33 @@ interface Library {
 class SyncError extends Error {
   readonly status: SyncStatus
   readonly code?: number
-  constructor(status: SyncStatus, code?: number) {
+  readonly detail?: string
+  constructor(status: SyncStatus, code?: number, detail?: string) {
     super(status)
     this.status = status
     this.code = code
+    this.detail = detail
   }
 }
 
-/** The published host answers a signed-out API call with its sign-in page or a 401, not with our JSON. */
+/** The server's own explanation, e.g. "Cross-site request refused." or "unauthorized (expired)". */
+async function reasonOf(res: Response): Promise<string | undefined> {
+  try {
+    const body = (await res.clone().json()) as { error?: unknown; reason?: unknown }
+    const error = typeof body.error === 'string' ? body.error : undefined
+    return error && typeof body.reason === 'string' ? `${error} (${body.reason})` : error
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The published host answers a signed-out API call with its sign-in page or a 401, not with our JSON.
+ * Any other refusal (403 included) is a server problem that signing in again won't fix.
+ */
 async function check(res: Response, ready: boolean): Promise<Response> {
   const isJson = (res.headers.get('content-type') ?? '').includes('application/json')
-  if (res.status === 401 || res.status === 403) throw new SyncError('signed-out', res.status)
+  if (res.status === 401) throw new SyncError('signed-out', 401, await reasonOf(res))
   if (res.ok && !isJson) {
     const page = await res.text()
     if (ready || /apps-gate|sign.?in/i.test(page)) throw new SyncError('signed-out')
@@ -37,7 +53,7 @@ async function check(res: Response, ready: boolean): Promise<Response> {
   }
   if (res.status === 404 && !isJson) throw new SyncError('local-only')
   if (res.status === 507) throw new SyncError('full', 507)
-  if (!res.ok) throw new SyncError('error', res.status)
+  if (!res.ok) throw new SyncError('error', res.status, await reasonOf(res))
   return res
 }
 
@@ -59,6 +75,28 @@ function batches(changes: Change[]): Change[][] {
   return out
 }
 
+const SIGN_IN_ATTEMPT_KEY = 'tbr.signInAttempt'
+/** A sign-in answer this soon after "Sign in again" means signing in isn't what's wrong. */
+const SIGN_IN_GRACE_MS = 3 * 60_000
+
+/** Reloads through the host's sign-in page, remembering that we tried. */
+export function signInAgain() {
+  try {
+    sessionStorage.setItem(SIGN_IN_ATTEMPT_KEY, String(Date.now()))
+  } catch {
+    // Private browsing without storage: the reload still signs in.
+  }
+  window.location.reload()
+}
+
+function justSignedIn(): boolean {
+  try {
+    return Date.now() - Number(sessionStorage.getItem(SIGN_IN_ATTEMPT_KEY) ?? 0) < SIGN_IN_GRACE_MS
+  } catch {
+    return false
+  }
+}
+
 /**
  * Keeps the local library in step with `/api/books` for the signed-in viewer.
  * When the app runs without its server (plain static hosting), it stays local-only.
@@ -67,6 +105,8 @@ function batches(changes: Change[]): Change[][] {
 export function useSync(library: Library, apply: (next: Library) => void) {
   const [status, setStatus] = useState<SyncStatus>('connecting')
   const [errorCode, setErrorCode] = useState<number>()
+  const [errorDetail, setErrorDetail] = useState<string>()
+  const [signInFailed, setSignInFailed] = useState(false)
   const [skipped, setSkipped] = useState(0)
   const [waiting, setWaiting] = useState(0)
   const [viewerName, setViewerName] = useState<string>()
@@ -82,11 +122,14 @@ export function useSync(library: Library, apply: (next: Library) => void) {
 
   const fail = useCallback((error: unknown) => {
     const reason = error instanceof SyncError ? error : new SyncError(ready.current ? 'offline' : 'local-only')
+    const loop = reason.status === 'signed-out' && justSignedIn()
     setStatus(reason.status)
     setErrorCode(reason.code)
+    setErrorDetail(reason.detail)
+    setSignInFailed(loop)
     setWaiting(pendingChanges(latest.current.books, latest.current.tombstones, known.current).length)
     // Network drops and server errors heal on their own; sign-in and a full library need the person.
-    if (reason.status === 'offline' || reason.status === 'error') {
+    if (reason.status === 'offline' || reason.status === 'error' || loop) {
       const delay = RETRY_DELAYS_MS[Math.min(retry.current.attempt, RETRY_DELAYS_MS.length - 1)]
       retry.current.attempt += 1
       clearTimeout(retry.current.timer)
@@ -94,10 +137,21 @@ export function useSync(library: Library, apply: (next: Library) => void) {
     }
   }, [])
 
+  /** Only a write proves signing in worked: the host can let reads through and still refuse writes. */
+  const signedInForWrites = useCallback(() => {
+    setSignInFailed(false)
+    try {
+      sessionStorage.removeItem(SIGN_IN_ATTEMPT_KEY)
+    } catch {
+      // Nothing to clear.
+    }
+  }, [])
+
   const succeed = useCallback(() => {
     retry.current.attempt = 0
     clearTimeout(retry.current.timer)
     setErrorCode(undefined)
+    setErrorDetail(undefined)
     setWaiting(0)
     setStatus('synced')
   }, [])
@@ -106,7 +160,7 @@ export function useSync(library: Library, apply: (next: Library) => void) {
     if (!ready.current) return
     const { books, tombstones } = latest.current
     const changes = pendingChanges(books, tombstones, known.current)
-    if (changes.length === 0) return
+    if (changes.length === 0) return signedInForWrites()
     setStatus('syncing')
     try {
       let refused = 0
@@ -132,11 +186,12 @@ export function useSync(library: Library, apply: (next: Library) => void) {
         }
       }
       if (refused > 0) setSkipped((n) => n + refused)
+      signedInForWrites()
       succeed()
     } catch (error) {
       fail(error)
     }
-  }, [apply, fail, succeed])
+  }, [apply, fail, signedInForWrites, succeed])
 
   const pull = useCallback(async () => {
     try {
@@ -186,5 +241,5 @@ export function useSync(library: Library, apply: (next: Library) => void) {
     return () => clearTimeout(timer)
   }, [library, push])
 
-  return { status, errorCode, skipped, waiting, viewerName, syncNow: sync }
+  return { status, errorCode, errorDetail, signInFailed, skipped, waiting, viewerName, syncNow: sync }
 }

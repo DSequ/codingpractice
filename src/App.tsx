@@ -122,6 +122,8 @@ export default function App() {
               waiting={sync.waiting}
               skipped={sync.skipped}
               errorCode={sync.errorCode}
+              errorDetail={sync.errorDetail}
+              signInFailed={sync.signInFailed}
               onRetry={sync.syncNow}
             />
           </div>
@@ -135,7 +137,14 @@ export default function App() {
           </button>
         </div>
       </header>
-      <SyncNotice status={sync.status} waiting={sync.waiting} />
+      <SyncNotice
+        status={sync.status}
+        waiting={sync.waiting}
+        errorCode={sync.errorCode}
+        errorDetail={sync.errorDetail}
+        signInFailed={sync.signInFailed}
+        onRetry={sync.syncNow}
+      />
 
       <nav className="view-tabs" role="tablist" aria-label="View">
         <button

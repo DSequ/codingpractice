@@ -1,4 +1,4 @@
-import type { SyncStatus } from '../lib/useSync'
+import { signInAgain, type SyncStatus } from '../lib/useSync'
 
 const LABELS: Record<SyncStatus, string> = {
   connecting: 'Connecting…',
@@ -25,18 +25,34 @@ interface SyncBadgeProps {
   /** Books the server refused (malformed or over 20 KB); they stay on this device. */
   skipped: number
   errorCode?: number
+  /** The server's explanation of the last refusal. */
+  errorDetail?: string
+  /** Signed out again right after "Sign in again", so reloading won't help. */
+  signInFailed: boolean
   onRetry: () => void
 }
-
-const signInAgain = () => window.location.reload()
 
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
-export function SyncBadge({ status, viewerName, waiting, skipped, errorCode, onRetry }: SyncBadgeProps) {
+function refusal(code?: number, detail?: string) {
+  return [code && `error ${code}`, detail].filter(Boolean).join(': ')
+}
+
+export function SyncBadge({
+  status,
+  viewerName,
+  waiting,
+  skipped,
+  errorCode,
+  errorDetail,
+  signInFailed,
+  onRetry,
+}: SyncBadgeProps) {
   let label = status === 'synced' && viewerName ? `Synced · ${viewerName}` : LABELS[status]
   if (status === 'error' && errorCode) label = `Sync failed (${errorCode}), will retry`
+  if (status === 'signed-out' && signInFailed) label = `Sync refused (${errorCode ?? 401}), will retry`
   if (waiting > 0 && status !== 'synced' && status !== 'syncing' && status !== 'local-only') {
     label += ` · ${plural(waiting, 'change')} waiting`
   }
@@ -45,11 +61,13 @@ export function SyncBadge({ status, viewerName, waiting, skipped, errorCode, onR
     <button
       type="button"
       className={`sync-badge sync-badge--${status}`}
-      onClick={status === 'signed-out' ? signInAgain : onRetry}
+      onClick={status === 'signed-out' && !signInFailed ? signInAgain : onRetry}
       title={
         status === 'synced' && skipped > 0
           ? `${plural(skipped, 'book')} were too large or malformed to sync and stay on this device only.`
-          : (TITLES[status] ?? 'Sync now')
+          : errorDetail
+            ? `${refusal(errorCode, errorDetail)}. Tap to try now.`
+            : (TITLES[status] ?? 'Sync now')
       }
     >
       <span className="sync-badge__dot" aria-hidden />
@@ -58,18 +76,46 @@ export function SyncBadge({ status, viewerName, waiting, skipped, errorCode, onR
   )
 }
 
-/** Shown under the header when syncing needs the person to act. */
-export function SyncNotice({ status, waiting }: { status: SyncStatus; waiting: number }) {
-  if (status !== 'signed-out') return null
-  return (
-    <div className="notice sync-notice" role="alert">
-      <span>
-        Your sign-in expired, so {waiting > 0 ? `${plural(waiting, 'change')} on this device haven’t` : 'nothing has'}{' '}
-        synced yet. They’re safe here and will sync once you sign in.
-      </span>
-      <button type="button" className="btn btn--primary btn--sm" onClick={signInAgain}>
-        Sign in again
-      </button>
-    </div>
-  )
+interface SyncNoticeProps {
+  status: SyncStatus
+  waiting: number
+  errorCode?: number
+  errorDetail?: string
+  signInFailed: boolean
+  onRetry: () => void
+}
+
+/** Shown under the header when changes are stuck, with what the server said. */
+export function SyncNotice({ status, waiting, errorCode, errorDetail, signInFailed, onRetry }: SyncNoticeProps) {
+  const pending = waiting > 0 ? plural(waiting, 'change') : 'Your changes'
+  const why = refusal(errorCode, errorDetail)
+  signInFailed &&= status === 'signed-out'
+  if (status === 'signed-out' && !signInFailed) {
+    return (
+      <div className="notice sync-notice" role="alert">
+        <span>
+          Your sign-in expired, so {waiting > 0 ? `${pending} on this device haven’t` : 'nothing has'} synced yet.
+          They’re safe here and will sync once you sign in.
+        </span>
+        <button type="button" className="btn btn--primary btn--sm" onClick={signInAgain}>
+          Sign in again
+        </button>
+      </div>
+    )
+  }
+  if (signInFailed || (status === 'error' && waiting > 0)) {
+    return (
+      <div className="notice sync-notice" role="alert">
+        <span>
+          {signInFailed ? 'You’re signed in, but the server still won’t accept changes' : 'The server won’t accept changes'}
+          {why && ` (${why})`}. {pending} {waiting === 1 ? 'is' : 'are'} safe on this device, and the app keeps
+          retrying.
+        </span>
+        <button type="button" className="btn btn--primary btn--sm" onClick={onRetry}>
+          Try now
+        </button>
+      </div>
+    )
+  }
+  return null
 }
