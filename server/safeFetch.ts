@@ -30,8 +30,10 @@ for (const [net, prefix] of [
 ] as const) {
   blocked.addSubnet(net, prefix, 'ipv4')
 }
-// IPv4-mapped addresses (::ffff:0:0/96) are unwrapped in isPublicAddress. Every other range
-// that embeds or tunnels an IPv4 address is refused outright rather than decoded.
+// Every range that embeds or tunnels an IPv4 address is refused outright rather than decoded:
+// public sites are reached through their plain IPv4 addresses, never these forms.
+// IPv4-mapped ::ffff:0:0/96 is refused by isIPv4Mapped() instead of here: Node's BlockList
+// matches plain IPv4 addresses against a mapped subnet, so listing it would block every IPv4 site.
 for (const [net, prefix] of [
   ['::', 96], // unspecified, loopback and IPv4-compatible
   ['::ffff:0:0:0', 96], // IPv4-translated
@@ -82,12 +84,13 @@ export function isPublicAddress(address: string): boolean {
   // A zone index (fe80::1%eth0) only ever names a local interface.
   if (family !== 6 || address.includes('%')) return false
   const groups = ipv6Groups(address)
-  if (!groups) return false
-  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
-    const [hi, lo] = groups.slice(6)
-    return isPublicAddress(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`)
-  }
+  if (!groups || isIPv4Mapped(groups)) return false
   return !blocked.check(groups.map((g) => g.toString(16)).join(':'), 'ipv6')
+}
+
+/** ::ffff:0:0/96, in any notation (::ffff:127.0.0.1, ::ffff:7f00:1, 0:0:0:0:0:ffff:7f00:1). */
+function isIPv4Mapped(groups: number[]): boolean {
+  return groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff
 }
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
@@ -117,6 +120,11 @@ export function parsePublicUrl(raw: string): URL {
   if (url.username || url.password) throw new UnsafeUrlError()
   if (url.port && url.port !== '80' && url.port !== '443') throw new UnsafeUrlError()
   const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (isIP(host) === 6) {
+    // The URL parser rewrites [::ffff:127.0.0.1] to [::ffff:7f00:1]; refuse the mapped range by its groups.
+    const groups = ipv6Groups(host)
+    if (!groups || isIPv4Mapped(groups)) throw new UnsafeUrlError()
+  }
   if (isIP(host) && !isPublicAddress(host)) throw new UnsafeUrlError()
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal')) throw new UnsafeUrlError()
   return url

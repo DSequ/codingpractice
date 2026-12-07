@@ -62,6 +62,9 @@ describe('safeFetch guards', () => {
     '::ffff:a9fe:a9fe',
     '::ffff:c0a8:101',
     '::ffff:0:0',
+    // mapped public IPv4 too: the whole ::ffff:0:0/96 range is refused
+    '::ffff:151.101.1.164',
+    '::ffff:9765:1a4',
     // other ranges that embed or tunnel IPv4
     '::7f00:1',
     '::127.0.0.1',
@@ -84,12 +87,10 @@ describe('safeFetch guards', () => {
     'not-an-ip',
   ])('blocks %s', (ip) => expect(isPublicAddress(ip)).toBe(false))
 
-  it('allows public addresses, including public IPv4 written as IPv6', () => {
+  it('allows public addresses', () => {
     expect(isPublicAddress('151.101.1.164')).toBe(true)
     expect(isPublicAddress('2606:4700::1')).toBe(true)
     expect(isPublicAddress('2001:4860:4860::8888')).toBe(true)
-    expect(isPublicAddress('::ffff:151.101.1.164')).toBe(true)
-    expect(isPublicAddress('::ffff:9765:1a4')).toBe(true)
   })
 
   it.each([
@@ -106,6 +107,8 @@ describe('safeFetch guards', () => {
     'http://[0:0:0:0:0:ffff:7f00:1]/',
     'http://[::ffff:a9fe:a9fe]/latest/meta-data/',
     'http://[::ffff:10.0.0.1]/',
+    'http://[::ffff:151.101.1.164]/',
+    'http://[::FFFF:7F00:1]/',
     'http://[64:ff9b::a9fe:a9fe]/',
     'https://user:pw@example.com/',
     'https://example.com:8080/',
