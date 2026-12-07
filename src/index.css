@@ -1632,8 +1632,25 @@ input[type='checkbox'] {
   animation: pulse 1s ease-in-out infinite alternate;
 }
 
-.sync-badge--offline .sync-badge__dot {
+.sync-badge--offline .sync-badge__dot,
+.sync-badge--error .sync-badge__dot {
   background: var(--warn);
+}
+
+.sync-badge--signed-out .sync-badge__dot {
+  background: var(--danger);
+}
+
+.sync-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sync-notice .btn {
+  flex-shrink: 0;
 }
 
 .sync-badge--full .sync-badge__dot {

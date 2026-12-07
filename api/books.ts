@@ -58,13 +58,17 @@ export async function POST(request: Request): Promise<Response> {
   const body = await readJson<{ changes?: unknown }>(request, MAX_BODY_BYTES)
   if (body instanceof Response) return body
   const changes = Array.isArray(body.changes) ? body.changes : null
-  if (!changes || changes.length > MAX_CHANGES || !changes.every(validChange)) {
-    return errorJson('Invalid changes.', 400)
-  }
+  if (!changes || changes.length > MAX_CHANGES) return errorJson('Invalid changes.', 400)
+  // One malformed or oversized book must not hold back the rest; report it so the client stops resending it.
+  const valid = changes.filter(validChange)
+  const skipped = changes
+    .filter((c) => !validChange(c))
+    .map((c) => (c as { id?: unknown } | null)?.id)
+    .filter((id): id is string => typeof id === 'string')
 
-  const result = await saveChanges(viewer.owner, changes)
+  const result = await saveChanges(viewer.owner, valid)
   if (!result.ok) {
     return errorJson(`Your library is full (${result.limit.toLocaleString('en-US')} books and deletions).`, 507)
   }
-  return json({ applied: result.applied })
+  return json({ applied: result.applied, skipped })
 }

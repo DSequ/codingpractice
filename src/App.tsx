@@ -3,7 +3,7 @@ import { BookCard } from './components/BookCard'
 import { BookFormDialog } from './components/BookFormDialog'
 import { ImportDialog } from './components/ImportDialog'
 import { ReadingYears } from './components/ReadingYears'
-import { SyncBadge } from './components/SyncBadge'
+import { SyncBadge, SyncNotice } from './components/SyncBadge'
 import { UpNext } from './components/UpNext'
 import { formatDay, isISODate, todayISO, yearOf } from './lib/dates'
 import { bookKey } from './lib/normalize'
@@ -116,7 +116,14 @@ export default function App() {
               {counts.tbr} to read · {counts.reading} reading · {counts.read} read
               {counts.paused > 0 && ` · ${counts.paused} paused`}
             </p>
-            <SyncBadge status={sync.status} viewerName={sync.viewerName} onRetry={sync.syncNow} />
+            <SyncBadge
+              status={sync.status}
+              viewerName={sync.viewerName}
+              waiting={sync.waiting}
+              skipped={sync.skipped}
+              errorCode={sync.errorCode}
+              onRetry={sync.syncNow}
+            />
           </div>
         </div>
         <div className="app-header__actions">
@@ -128,6 +135,7 @@ export default function App() {
           </button>
         </div>
       </header>
+      <SyncNotice status={sync.status} waiting={sync.waiting} />
 
       <nav className="view-tabs" role="tablist" aria-label="View">
         <button
